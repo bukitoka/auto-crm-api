@@ -70,6 +70,8 @@ services:
     image: axllent/mailpit:v1.31
     container_name: auto-crm-mailpit
     restart: unless-stopped
+    labels:
+      dev.kiri.http.port: "8025"
     environment:
       # A reverse DNS lookup per connection made sends take seconds on macOS.
       MP_SMTP_DISABLE_RDNS: "true"
