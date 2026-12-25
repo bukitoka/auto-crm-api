@@ -23,10 +23,15 @@ from app.shared.utils import today_utc
 
 # Model round-trips per user message; each may call several tools.
 MAX_STEPS = 8
+# Shown when the model answers with nothing, which is how it sometimes declines a request.
+NO_REPLY = (
+    "I couldn't answer that. The AI may have declined the request. "
+    "Try asking something else about your CRM."
+)
 
 
 class ReplyContent(BaseModel):
-    reply: str
+    reply: str = ""
     title: str | None = None
     summary: str | None = None
 
@@ -55,16 +60,20 @@ class AssistantAgent:
         for _ in range(MAX_STEPS):
             reply = await self.ai.chat(messages=messages, tools=specs, json_reply=True)
             if not reply.tool_calls:
-                content = (reply.content or "Done.").strip()
+                content = (reply.content or "").strip()
                 fenced = re.fullmatch(
                     r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL | re.IGNORECASE
                 )
                 try:
                     metadata = ReplyContent.model_validate_json(fenced[1] if fenced else content)
                 except ValidationError:
-                    return AssistantReply(reply=content, actions=ctx.actions, blocks=ctx.blocks)
+                    metadata = ReplyContent(reply=content)
+                text = metadata.reply.strip() or (reply.refusal or "").strip()
+                if not text:
+                    # "Done." is only true if a tool actually did or showed something.
+                    text = "Done." if ctx.actions or ctx.blocks else NO_REPLY
                 return AssistantReply(
-                    reply=metadata.reply,
+                    reply=text,
                     title=metadata.title,
                     summary=metadata.summary,
                     actions=ctx.actions,
