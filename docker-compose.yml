@@ -67,7 +67,7 @@ services:
 
   # Catches outgoing email when SMTP_HOST is set. Inbox on MAILPIT_UI_PORT.
   mailpit:
-    image: axllent/mailpit:v1.31
+    image: axllent/mailpit:v1.35
     container_name: auto-crm-mailpit
     restart: unless-stopped
     labels:

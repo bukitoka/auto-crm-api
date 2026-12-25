@@ -7,20 +7,20 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
-    "brevo-python>=5.1.0",
-    "fastapi[standard]>=0.165.0",
-    "httpx>=0.28.1",
+    "brevo-python>=5.4.0",
+    "fastapi[standard]>=0.168.4",
+    "httpx>=0.29.0",
     "minio>=7.2.20",
     "onnxruntime>=1.32.0",
-    "openai>=3.57.0",
+    "openai>=3.76.1",
     "pillow>=13.0.0",
     "pwdlib[argon2]>=0.4.2",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
-    "pypdf>=7.1.1",
+    "pypdf>=7.4.2",
     "python-docx>=1.2.0",
-    "rapidocr>=3.10.0",
-    "sqlalchemy[asyncio]>=2.1.9",
+    "rapidocr>=3.10.1",
+    "sqlalchemy[asyncio]>=2.1.10",
 ]
 
 [project.scripts]
@@ -30,7 +30,7 @@ seed = "app.seed:main"
 superadmin = "app.superadmin:main"
 
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -38,12 +38,12 @@ module-name = "app"
 
 [dependency-groups]
 dev = [
-    "faker>=40.63.0",
+    "faker>=40.83.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
-    "ty>=0.0.107",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 
 [tool.alembic]
