@@ -1,4 +1,4 @@
-"""Outgoing email: Brevo transactional API (official SDK), or SMTP to Mailpit in development."""
+"""Outgoing email: Brevo transactional API (official SDK), or SMTP to MailCrab in development."""
 
 import asyncio
 import logging
@@ -76,7 +76,7 @@ class BrevoMailer(BaseMailer):
 
 
 class SmtpMailer(BaseMailer):
-    """Plain SMTP without auth or TLS, for a local catch-all inbox such as Mailpit."""
+    """Plain SMTP without auth or TLS, for a local catch-all inbox such as MailCrab."""
 
     def __init__(self, config: Settings) -> None:
         self.config = config

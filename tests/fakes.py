@@ -1,7 +1,7 @@
 """In-memory stand-ins for external services (object storage, email).
 
 Integration tests use them through FastAPI dependency overrides, so no test needs
-MinIO or Brevo access. The Newman e2e suite exercises the real services.
+RustFS or Brevo access. The Newman e2e suite exercises the real services.
 """
 
 from app.core.config import settings

@@ -71,6 +71,8 @@ def test_production_accepts_a_complete_configuration() -> None:
         ({"jwt_secret_key": "change-me"}, "JWT_SECRET_KEY"),
         ({"automation_api_key": ""}, "AUTOMATION_API_KEY"),
         ({"s3_secret_key": "minioadmin"}, "S3 credentials"),
+        ({"s3_access_key": "autocrm"}, "S3 credentials"),
+        ({"s3_secret_key": "autocrm-local-secret"}, "S3 credentials"),
         ({"brevo_api_key": ""}, "BREVO_API_KEY"),
         ({"smtp_host": "localhost"}, "SMTP_HOST"),
         ({"mail_from_email": "no-reply@autocrm.local"}, "MAIL_FROM_EMAIL"),

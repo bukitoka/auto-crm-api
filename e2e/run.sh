@@ -21,8 +21,8 @@ E2E_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:${POSTGRES_PO
 
 mkdir -p "$RESULTS_DIR"
 
-echo "==> Starting Postgres and MinIO (docker compose)"
-docker compose up -d --wait postgres minio
+echo "==> Starting Postgres and RustFS (docker compose)"
+docker compose up -d --wait postgres rustfs
 
 echo "==> Recreating database ${E2E_DB}"
 docker exec "$PG_CONTAINER" psql -U postgres -q -c "DROP DATABASE IF EXISTS ${E2E_DB} WITH (FORCE)"

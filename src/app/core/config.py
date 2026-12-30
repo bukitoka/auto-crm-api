@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 _PLACEHOLDER_SECRETS = {"", "change-me", "minioadmin"}
+# Values that only belong on a local object store.
+_LOCAL_S3_CREDENTIALS = {"autocrm", "autocrm-local-secret", "minioadmin", "rustfsadmin"}
 _MIN_SECRET_LENGTH = 32
 
 
@@ -67,7 +69,7 @@ class Settings(BaseSettings):
     microsoft_sync_client_id: str = ""
     microsoft_sync_client_secret: str = ""
 
-    # Object storage for uploaded images: MinIO locally, Neon object storage in production.
+    # Object storage for uploaded images: RustFS locally, Neon object storage in production.
     # The AWS_* names are what Neon shows in its console, so they work unchanged.
     # S3_ENDPOINT is `host:port` or a full URL (`https://...`).
     s3_endpoint: str = Field(
@@ -76,10 +78,11 @@ class Settings(BaseSettings):
     # Base URL browsers load images from. Empty means the endpoint itself.
     s3_public_url: str = ""
     s3_access_key: str = Field(
-        "minioadmin", validation_alias=AliasChoices("s3_access_key", "aws_access_key_id")
+        "autocrm", validation_alias=AliasChoices("s3_access_key", "aws_access_key_id")
     )
     s3_secret_key: str = Field(
-        "minioadmin", validation_alias=AliasChoices("s3_secret_key", "aws_secret_access_key")
+        "autocrm-local-secret",
+        validation_alias=AliasChoices("s3_secret_key", "aws_secret_access_key"),
     )
     s3_bucket: str = "auto-crm"
     s3_secure: bool = False  # only used when S3_ENDPOINT has no scheme
@@ -88,7 +91,7 @@ class Settings(BaseSettings):
     image_max_bytes: int = 5 * 1024 * 1024
     image_max_size_px: int = 512  # longest side after resizing
 
-    # Development only: when SMTP_HOST is set (Mailpit), mail goes there instead of Brevo.
+    # Development only: when SMTP_HOST is set (MailCrab), mail goes there instead of Brevo.
     smtp_host: str = ""
     smtp_port: int = 1025
     smtp_timeout_seconds: float = 10.0
@@ -124,8 +127,8 @@ class Settings(BaseSettings):
             problems.append(
                 f"AUTOMATION_API_KEY must be a random value of {_MIN_SECRET_LENGTH}+ characters"
             )
-        if "minioadmin" in {self.s3_access_key, self.s3_secret_key}:
-            problems.append("S3 credentials are still the MinIO defaults")
+        if _LOCAL_S3_CREDENTIALS & {self.s3_access_key, self.s3_secret_key}:
+            problems.append("S3 credentials are still the local development defaults")
         if self.smtp_host:
             problems.append("SMTP_HOST is for development only; production sends through Brevo")
         if not self.brevo_api_key:

@@ -1,10 +1,10 @@
-"""Object storage for uploaded files (Neon object storage, MinIO, or any S3-compatible service).
+"""Object storage for uploaded files (Neon object storage, RustFS, or any S3-compatible service).
 
 Files live in one private bucket. The database stores only the object *key*
 (e.g. `contacts/<id>/<uuid>.webp`); API responses turn keys into short-lived
 presigned URLs that the browser can load directly from the storage service.
 
-The MinIO SDK is synchronous, so network calls run in a worker thread.
+The `minio` SDK (a generic S3 client) is synchronous, so network calls run in a worker thread.
 """
 
 import asyncio

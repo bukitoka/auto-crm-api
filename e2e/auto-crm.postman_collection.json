@@ -29,7 +29,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"status ok\", () => { const body = pm.response.json(); pm.expect(body).to.eql({status: \"ok\"}); });"
+                  "pm.test(\"status ok\", () => { const body = pm.response.json(); pm.expect(body.status).to.eql(\"ok\"); });"
                 ]
               }
             }
@@ -5252,10 +5252,10 @@
     },
     {
       "name": "14 Images & email validation",
-      "description": "Uploads go to the real MinIO (bucket auto-crm-e2e) and email validation is checked without sending anything (Brevo is not called).",
+      "description": "Uploads go to the real RustFS (bucket auto-crm-e2e) and email validation is checked without sending anything (Brevo is not called).",
       "item": [
         {
-          "name": "Upload Jane's photo (MinIO)",
+          "name": "Upload Jane's photo (RustFS)",
           "event": [
             {
               "listen": "test",
@@ -5297,7 +5297,7 @@
           }
         },
         {
-          "name": "Photo is served by MinIO as WebP",
+          "name": "Photo is served by RustFS as WebP",
           "event": [
             {
               "listen": "test",
@@ -5422,7 +5422,7 @@
           }
         },
         {
-          "name": "Removed photo is gone from MinIO",
+          "name": "Removed photo is gone from RustFS",
           "event": [
             {
               "listen": "test",

@@ -7,7 +7,7 @@ help: ## Show available targets
 install: ## Install runtime and dev dependencies from the lockfile
 	uv sync --locked
 
-services: ## Start PostgreSQL, MinIO, and Mailpit
+services: ## Start PostgreSQL, RustFS, and MailCrab
 	docker compose up -d --wait
 
 stop: ## Stop the local containers

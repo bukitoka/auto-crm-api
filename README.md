@@ -47,14 +47,14 @@ uv run fastapi dev src/app/main.py
 | --- | --- |
 | Interactive API docs | http://localhost:8000/docs |
 | API health and version | http://localhost:8000/health |
-| Mailpit inbox | http://localhost:8025 |
-| MinIO console | http://localhost:9101 |
+| MailCrab inbox | http://localhost:8025 |
+| RustFS console | http://localhost:9101 |
 
-Docker runs PostgreSQL 17, MinIO, and Mailpit. The API runs on your host through uv.
+Docker runs PostgreSQL 17, RustFS, and MailCrab. The API runs on your host through uv.
 If port `5432` is taken, change `POSTGRES_PORT` and the port in `DATABASE_URL` in `.env`.
 
 Set `DEEPSEEK_API_KEY` to use the assistant and AI features. Without it, AI requests return
-`503`; the rest of the CRM still works. Local email goes to Mailpit. To use Brevo instead,
+`503`; the rest of the CRM still works. Local email goes to MailCrab. To use Brevo instead,
 empty `SMTP_HOST`, set `BREVO_API_KEY`, and set `MAIL_FROM_EMAIL` to a verified sender.
 
 <details>

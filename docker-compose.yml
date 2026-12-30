@@ -41,56 +41,41 @@ services:
     logging: *logging
 
   # S3-compatible storage for uploaded images. The API creates its bucket on first upload.
-  minio:
-    image: chainguard/minio:latest
-    container_name: auto-crm-minio
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    container_name: auto-crm-rustfs
     restart: unless-stopped
-    command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      # Gives the healthcheck's mc an alias without a config file (the image has no shell).
-      MC_HOST_local: http://${MINIO_ROOT_USER:-minioadmin}:${MINIO_ROOT_PASSWORD:-minioadmin}@127.0.0.1:9000
-      MINIO_BROWSER_REDIRECT_URL: http://localhost:${MINIO_CONSOLE_PORT:-9101}
+      # The same pair the API signs with (S3_ACCESS_KEY / S3_SECRET_KEY in .env).
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-autocrm}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-autocrm-local-secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "127.0.0.1:${MINIO_PORT:-9100}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
+      - "127.0.0.1:${S3_PORT:-9100}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9101}:9001"
     volumes:
-      - minio_data:/data
+      - rustfs_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 5s
     logging: *logging
 
-  # Catches outgoing email when SMTP_HOST is set. Inbox on MAILPIT_UI_PORT.
-  mailpit:
-    image: axllent/mailpit:v1.35
-    container_name: auto-crm-mailpit
+  # Catches outgoing email when SMTP_HOST is set. Inbox on MAILCRAB_UI_PORT, kept in memory only.
+  # No healthcheck: the image has no shell or HTTP client.
+  mailcrab:
+    image: marlonb/mailcrab:v1.11.0
+    container_name: auto-crm-mailcrab
     restart: unless-stopped
     labels:
-      dev.kiri.http.port: "8025"
-    environment:
-      # A reverse DNS lookup per connection made sends take seconds on macOS.
-      MP_SMTP_DISABLE_RDNS: "true"
-      MP_MAX_MESSAGES: "500"
-      MP_DATABASE: /data/mailpit.db
+      dev.kiri.http.port: "1080"
     ports:
-      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
-    volumes:
-      - mailpit_data:/data
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 3s
+      - "127.0.0.1:${MAILCRAB_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILCRAB_UI_PORT:-8025}:1080"
     logging: *logging
 
 volumes:
   postgres_data:
-  minio_data:
-  mailpit_data:
+  rustfs_data:

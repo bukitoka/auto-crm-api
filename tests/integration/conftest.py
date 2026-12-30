@@ -87,7 +87,7 @@ def reset_rate_limits() -> None:
 
 @pytest.fixture(autouse=True)
 def storage() -> Generator[FakeStorage]:
-    """Uploaded files go to memory instead of MinIO."""
+    """Uploaded files go to memory instead of RustFS."""
     fake = FakeStorage()
     app.dependency_overrides[get_storage] = lambda: fake
     yield fake
