@@ -1,10 +1,10 @@
 import io
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from fastapi import UploadFile
-from minio.error import MinioException
 from PIL import Image
 
 from app.core.config import settings
@@ -90,54 +90,101 @@ async def test_replace_image_without_old_key() -> None:
     assert list(storage.files) == [key]
 
 
+def s3_error(code: str) -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": "boom"}}, "operation")
+
+
 @pytest.fixture
 def storage() -> Storage:
     storage = Storage(settings)
-    storage._client = MagicMock()
+    storage._client = AsyncMock()
     return storage
 
 
 async def test_put_creates_bucket_once(storage: Storage) -> None:
     client: Any = storage._client
-    client.bucket_exists.return_value = False
+    client.head_bucket.side_effect = s3_error("404")
 
     await storage.put("a.webp", b"123", "image/webp")
     await storage.put("b.webp", b"456", "image/webp")
 
-    client.make_bucket.assert_called_once_with(settings.s3_bucket)
-    assert client.put_object.call_count == 2
-    bucket, key, _, length = client.put_object.call_args.args
-    assert (bucket, key, length) == (settings.s3_bucket, "b.webp", 3)
-    assert client.put_object.call_args.kwargs == {"content_type": "image/webp"}
+    client.create_bucket.assert_awaited_once()
+    assert client.create_bucket.call_args.kwargs["Bucket"] == settings.s3_bucket
+    assert client.put_object.await_count == 2
+    assert client.put_object.call_args.kwargs == {
+        "Bucket": settings.s3_bucket,
+        "Key": "b.webp",
+        "Body": b"456",
+        "ContentType": "image/webp",
+    }
 
 
 async def test_put_skips_existing_bucket(storage: Storage) -> None:
     client: Any = storage._client
-    client.bucket_exists.return_value = True
 
     await storage.put("a.webp", b"1", "image/webp")
 
-    client.make_bucket.assert_not_called()
+    client.create_bucket.assert_not_called()
 
 
-async def test_put_failure_raises_storage_error(storage: Storage) -> None:
+@pytest.mark.parametrize(
+    "error", [s3_error("403"), EndpointConnectionError(endpoint_url="http://storage")]
+)
+async def test_put_failure_raises_storage_error(storage: Storage, error: Exception) -> None:
     client: Any = storage._client
-    client.bucket_exists.side_effect = OSError("connection refused")
+    client.head_bucket.side_effect = error
 
     with pytest.raises(StorageError, match="not reachable"):
         await storage.put("a.webp", b"1", "image/webp")
 
 
+def stored(storage: Storage, data: bytes) -> None:
+    body = MagicMock()
+    body.__aenter__.return_value.read = AsyncMock(return_value=data)
+    client: Any = storage._client
+    client.get_object.return_value = {"Body": body, "ContentLength": len(data)}
+
+
+async def test_read_returns_the_file(storage: Storage) -> None:
+    stored(storage, b"hello")
+    assert await storage.read("a.txt", 5) == b"hello"
+
+
+async def test_read_refuses_files_over_the_limit(storage: Storage) -> None:
+    stored(storage, b"hello")
+    with pytest.raises(StorageError, match="read limit"):
+        await storage.read("a.txt", 4)
+
+
+async def test_read_failure_raises_storage_error(storage: Storage) -> None:
+    client: Any = storage._client
+    client.get_object.side_effect = s3_error("NoSuchKey")
+
+    with pytest.raises(StorageError):
+        await storage.read("a.txt", 4)
+
+
 async def test_delete_removes_object(storage: Storage) -> None:
     await storage.delete("a.webp")
-    storage._client.remove_object.assert_called_once_with(settings.s3_bucket, "a.webp")
+    client: Any = storage._client
+    client.delete_object.assert_awaited_once_with(Bucket=settings.s3_bucket, Key="a.webp")
 
 
 async def test_delete_failure_is_only_logged(storage: Storage) -> None:
     client: Any = storage._client
-    client.remove_object.side_effect = MinioException("boom")
+    client.delete_object.side_effect = s3_error("500")
 
     await storage.delete("a.webp")  # does not raise
+
+
+async def test_client_is_opened_once_and_closed() -> None:
+    storage = Storage(settings)
+
+    first = await storage._connect()
+    assert await storage._connect() is first
+
+    await storage.close()
+    assert storage._client is None
 
 
 def test_url_is_presigned_for_the_public_host_and_stable(monkeypatch: pytest.MonkeyPatch) -> None:

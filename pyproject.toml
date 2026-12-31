@@ -5,12 +5,12 @@ description = "Backend API for Auto CRM, an AI-assisted CRM."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "aiobotocore>=3.11.0",
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "brevo-python>=5.4.0",
     "fastapi[standard]>=0.170.5",
     "httpx>=0.29.0",
-    "minio>=7.2.20",
     "onnxruntime>=1.32.0",
     "openai>=3.76.1",
     "pillow>=13.0.0",

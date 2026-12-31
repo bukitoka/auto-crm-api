@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.storage import get_storage
 from app.modules.webhooks.delivery import deliver_event
 
 
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     configure_logging()
     yield
     await events.drain()  # let in-flight webhook deliveries finish
+    await get_storage().close()
     await engine.dispose()
 
 
