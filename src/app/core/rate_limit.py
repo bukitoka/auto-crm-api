@@ -79,16 +79,12 @@ class RateLimiter:
 
 
 login_limiter = RateLimiter("login", lambda: settings.login_attempts_per_minute, 60)
-password_reset_limiter = RateLimiter(
-    "password-reset", lambda: settings.password_reset_requests_per_hour, 3600
-)
 setup_limiter = RateLimiter("setup", lambda: settings.login_attempts_per_minute, 60)
 account_limiter = RateLimiter("account", lambda: settings.login_failures_per_account, 15 * 60)
 ai_limiter = RateLimiter("ai", lambda: settings.ai_requests_per_minute, 60)
 email_limiter = RateLimiter("email", lambda: settings.emails_per_minute, 60)
 LIMITERS = (
     login_limiter,
-    password_reset_limiter,
     setup_limiter,
     account_limiter,
     ai_limiter,

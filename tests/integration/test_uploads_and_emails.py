@@ -1,7 +1,6 @@
 """Storage and email are the in-memory fakes from `tests/fakes.py` (see conftest)."""
 
 import io
-import re
 
 from httpx import AsyncClient
 from PIL import Image
@@ -163,50 +162,6 @@ async def test_send_email_validation(
         headers=admin_headers,
     )
     assert empty.status_code == 422
-    assert mailer.outbox == []
-
-
-async def test_password_reset_flow(
-    client: AsyncClient, admin_headers: dict[str, str], mailer: FakeMailer
-) -> None:
-    requested = await client.post(
-        "/api/v1/auth/forgot-password", json={"email": "ADMIN@example.com"}
-    )
-    assert requested.status_code == 202
-    [mail] = mailer.outbox
-    match = re.search(r"token=(\S+)", mail.text)
-    assert match is not None
-    token = match.group(1)
-
-    reset = await client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "password": "a-new-password-1"}
-    )
-    assert reset.status_code == 204
-
-    old_login = await client.post(
-        "/api/v1/auth/login", json={"email": "admin@example.com", "password": "s3cret-password"}
-    )
-    assert old_login.status_code == 401
-    new_login = await client.post(
-        "/api/v1/auth/login", json={"email": "admin@example.com", "password": "a-new-password-1"}
-    )
-    assert new_login.status_code == 200
-
-    reused = await client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "password": "another-password-1"}
-    )
-    assert reused.status_code == 400
-
-
-async def test_forgot_password_for_unknown_email_looks_the_same(
-    client: AsyncClient, mailer: FakeMailer
-) -> None:
-    response = await client.post(
-        "/api/v1/auth/forgot-password", json={"email": "nobody@example.com"}
-    )
-
-    assert response.status_code == 202
-    assert "reset link" in response.json()["detail"]
     assert mailer.outbox == []
 
 

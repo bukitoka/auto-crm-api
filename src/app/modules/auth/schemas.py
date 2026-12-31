@@ -28,16 +28,3 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
-
-
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-
-class ResetPasswordRequest(BaseModel):
-    token: str = Field(min_length=1, max_length=2000)
-    password: NewPassword
-
-
-class MessageResponse(BaseModel):
-    detail: str

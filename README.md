@@ -99,6 +99,9 @@ uv run superadmin reset-password --email you@example.com
 
 Both commands prompt for a password, or read `SUPERADMIN_PASSWORD` outside a terminal.
 The reset command works for any account.
+There is no self-service "forgot password": the super admin resets an admin's password on the
+Admins page, a signed-in user changes their own in Settings, and this command recovers the
+super admin.
 
 ## Checks
 

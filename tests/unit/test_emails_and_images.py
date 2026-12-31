@@ -3,129 +3,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.exceptions import BadRequestError, EmailDeliveryError
-from app.core.security import (
-    create_access_token,
-    create_password_reset_token,
-    decode_access_token,
-    decode_password_reset_token,
-    password_matches_fingerprint,
-    verify_password,
-)
 from app.modules.activities.models import ActivityType
-from app.modules.auth.schemas import ForgotPasswordRequest, ResetPasswordRequest
-from app.modules.auth.service import AuthService
 from app.modules.companies.service import CompanyService
 from app.modules.contacts.service import ContactService
 from app.modules.emails.schemas import EmailSendRequest
 from app.modules.emails.service import EmailService
-from app.modules.users.service import SERVICE_ACCOUNT_EMAIL, UserService
+from app.modules.users.service import UserService
 from tests.fakes import FakeMailer, FakeStorage
 from tests.unit.conftest import make_activity, make_company, make_contact, make_user, mock_repos
-
-
-def test_reset_token_round_trip() -> None:
-    user = make_user()
-    token = create_password_reset_token(user.id, "hash-1")
-
-    decoded = decode_password_reset_token(token)
-
-    assert decoded is not None
-    user_id, fingerprint = decoded
-    assert user_id == user.id
-    assert password_matches_fingerprint("hash-1", fingerprint)
-    assert not password_matches_fingerprint("hash-2", fingerprint)  # password changed
-
-
-def test_reset_token_and_access_token_are_not_interchangeable() -> None:
-    user = make_user()
-    assert decode_access_token(create_password_reset_token(user.id, "hash")) is None
-    assert decode_password_reset_token(create_access_token(user.id, user.hashed_password)) is None
-    assert decode_password_reset_token("garbage") is None
-
-
-@pytest.fixture
-def mailer() -> FakeMailer:
-    return FakeMailer()
-
-
-@pytest.fixture
-def auth(session: AsyncMock, mailer: FakeMailer) -> AuthService:
-    service = AuthService(session, mailer)
-    mock_repos(service, "user_repo")
-    return service
-
-
-async def test_forgot_password_emails_a_reset_link(auth: AuthService, mailer: FakeMailer) -> None:
-    user = make_user(email="uma@example.com")
-    auth.user_repo.get_by_email.return_value = user
-
-    await auth.request_password_reset(ForgotPasswordRequest(email="uma@example.com"))
-
-    [mail] = mailer.outbox
-    assert mail.to == "uma@example.com"
-    assert "/reset-password?token=" in mail.text
-    assert mail.html is not None and "Choose a new password" in mail.html
-
-
-@pytest.mark.parametrize(
-    "user",
-    [None, make_user(is_active=False), make_user(email=SERVICE_ACCOUNT_EMAIL)],
-    ids=["unknown", "inactive", "service-account"],
-)
-async def test_forgot_password_sends_nothing_for_unusable_accounts(
-    auth: AuthService, mailer: FakeMailer, user: object
-) -> None:
-    auth.user_repo.get_by_email.return_value = user
-
-    await auth.request_password_reset(ForgotPasswordRequest(email="x@example.com"))
-
-    assert mailer.outbox == []
-
-
-async def test_forgot_password_hides_delivery_failures(auth: AuthService) -> None:
-    auth.user_repo.get_by_email.return_value = make_user()
-    auth.mailer.send = AsyncMock(side_effect=EmailDeliveryError())
-
-    await auth.request_password_reset(ForgotPasswordRequest(email="u@example.com"))  # no raise
-
-
-async def test_reset_password_sets_new_hash(auth: AuthService, session: AsyncMock) -> None:
-    user = make_user(hashed_password="old-hash")
-    auth.user_repo.get.return_value = user
-    token = create_password_reset_token(user.id, "old-hash")
-
-    await auth.reset_password(ResetPasswordRequest(token=token, password="brand-new-pass-1"))
-
-    assert verify_password("brand-new-pass-1", user.hashed_password)
-    session.commit.assert_awaited_once()
-
-
-async def test_reset_link_works_only_once(auth: AuthService) -> None:
-    user = make_user(hashed_password="old-hash")
-    auth.user_repo.get.return_value = user
-    token = create_password_reset_token(user.id, "old-hash")
-    await auth.reset_password(ResetPasswordRequest(token=token, password="first-new-pass-1"))
-
-    with pytest.raises(BadRequestError, match="invalid or has expired"):
-        await auth.reset_password(ResetPasswordRequest(token=token, password="second-new-pass-1"))
-
-
-@pytest.mark.parametrize("case", ["bad-token", "unknown-user", "inactive-user"])
-async def test_reset_password_rejects_invalid_requests(auth: AuthService, case: str) -> None:
-    user = make_user(hashed_password="hash", is_active=case != "inactive-user")
-    auth.user_repo.get.return_value = None if case == "unknown-user" else user
-    token = "nope" if case == "bad-token" else create_password_reset_token(user.id, "hash")
-
-    with pytest.raises(BadRequestError):
-        await auth.reset_password(ResetPasswordRequest(token=token, password="Kopi-tangga-47"))
-
-
-@pytest.fixture
-def emails(session: AsyncMock, mailer: FakeMailer) -> EmailService:
-    service = EmailService(session, mailer)
-    service.contacts = AsyncMock()
-    service.activities = AsyncMock()
-    return service
 
 
 async def test_send_to_contact_emails_and_logs_activity(
@@ -175,6 +60,19 @@ async def test_failed_send_is_not_logged(emails: EmailService) -> None:
             user=make_user(),
         )
     emails.activities.create.assert_not_awaited()
+
+
+@pytest.fixture
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
+@pytest.fixture
+def emails(session: AsyncMock, mailer: FakeMailer) -> EmailService:
+    service = EmailService(session, mailer)
+    service.contacts = AsyncMock()
+    service.activities = AsyncMock()
+    return service
 
 
 @pytest.fixture

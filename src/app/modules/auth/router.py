@@ -1,13 +1,10 @@
 from fastapi import APIRouter, Depends, status
 
-from app.core.rate_limit import login_limiter, password_reset_limiter, setup_limiter
+from app.core.rate_limit import login_limiter, setup_limiter
 from app.modules.auth.dependencies import AuthServiceDep, CurrentUser
 from app.modules.auth.schemas import (
-    ForgotPasswordRequest,
     LoginRequest,
-    MessageResponse,
     RegisterRequest,
-    ResetPasswordRequest,
     SetupStatus,
     TokenResponse,
 )
@@ -40,24 +37,3 @@ async def login(data: LoginRequest, service: AuthServiceDep):
 @router.get("/me", response_model=UserRead)
 async def me(user: CurrentUser):
     return user
-
-
-@router.post(
-    "/forgot-password",
-    response_model=MessageResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(password_reset_limiter)],
-)
-async def forgot_password(data: ForgotPasswordRequest, service: AuthServiceDep):
-    """Email a password reset link. Always answers the same way (no account enumeration)."""
-    await service.request_password_reset(data)
-    return MessageResponse(detail="If that email has an account, a reset link is on its way.")
-
-
-@router.post(
-    "/reset-password",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(login_limiter)],
-)
-async def reset_password(data: ResetPasswordRequest, service: AuthServiceDep):
-    await service.reset_password(data)

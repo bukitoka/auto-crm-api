@@ -56,7 +56,6 @@ class Settings(BaseSettings):
 
     # Failed-login throttling, per client IP. 0 turns a limit off.
     login_attempts_per_minute: int = 10
-    password_reset_requests_per_hour: int = 5
     # Failed logins per account (not per IP: the web app calls the API from shared addresses).
     login_failures_per_account: int = 10  # per 15 minutes
     # Per signed-in user, for requests that cost money or send mail. 0 turns a limit off.
@@ -114,7 +113,6 @@ class Settings(BaseSettings):
     mail_from_name: str = "Auto CRM"
 
     frontend_url: str = "http://localhost:3000"  # for links in emails
-    password_reset_expire_minutes: int = 30
 
     @field_validator("database_url", "database_direct_url")
     @classmethod

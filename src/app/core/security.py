@@ -35,42 +35,17 @@ def decode_access_token(token: str) -> tuple[uuid.UUID, str] | None:
     """Return (user id, password fingerprint), or None if the token is invalid/expired."""
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-        if "purpose" in payload:  # e.g. a password-reset token is not a login token
+        if "purpose" in payload:  # e.g. a workspace-sync state token is not a login token
             return None
         return uuid.UUID(payload["sub"]), payload["pwd"]
     except jwt.PyJWTError, KeyError, ValueError:
         return None
-
-
-_PASSWORD_RESET = "password_reset"
 
 
 def _password_fingerprint(hashed_password: str) -> str:
     """Short hash of the current password hash. Changing the password changes it,
-    which makes a reset link single-use without storing tokens in the database."""
+    which signs old sessions out without storing tokens in the database."""
     return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
-
-
-def create_password_reset_token(user_id: uuid.UUID, hashed_password: str) -> str:
-    expires_at = datetime.now(UTC) + timedelta(minutes=settings.password_reset_expire_minutes)
-    payload = {
-        "sub": str(user_id),
-        "purpose": _PASSWORD_RESET,
-        "pwd": _password_fingerprint(hashed_password),
-        "exp": expires_at,
-    }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
-
-
-def decode_password_reset_token(token: str) -> tuple[uuid.UUID, str] | None:
-    """Return (user id, password fingerprint) from a reset token, or None if invalid."""
-    try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-        if payload.get("purpose") != _PASSWORD_RESET:
-            return None
-        return uuid.UUID(payload["sub"]), payload["pwd"]
-    except jwt.PyJWTError, KeyError, ValueError:
-        return None
 
 
 def password_matches_fingerprint(hashed_password: str, fingerprint: str) -> bool:

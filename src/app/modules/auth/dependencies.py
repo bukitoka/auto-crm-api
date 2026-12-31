@@ -12,7 +12,6 @@ from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBea
 
 from app.core.access import scope_for, set_scope
 from app.core.database import SessionDep
-from app.core.email import MailerDep
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.rate_limit import ai_limiter, email_limiter
 from app.core.security import is_valid_api_key
@@ -23,8 +22,8 @@ bearer_scheme = HTTPBearer(auto_error=False)
 api_key_scheme = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
-def get_auth_service(session: SessionDep, mailer: MailerDep) -> AuthService:
-    return AuthService(session, mailer)
+def get_auth_service(session: SessionDep) -> AuthService:
+    return AuthService(session)
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
