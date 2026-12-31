@@ -27,7 +27,7 @@ _SCRIPT = re.compile(
 _PHONE = re.compile(r"\+?[0-9() .\-]+( ?(x|ext\.?) ?[0-9]{1,6})?", re.IGNORECASE)
 _DOMAIN = re.compile(r"(?:[^\W_](?:[^\W_]|-){0,62}\.)+(?:[^\W\d_]{2,63}|xn--[a-z0-9-]+)")
 # Includes the typographic apostrophe phones type, and the zero-width joiners.
-_NAME_PUNCTUATION = set(" .,'\u2019-()/\u200c\u200d")
+_NAME_PUNCTUATION = set(" .'-/\u2019")
 _MIN_PASSWORD_SCORE = 3  # zxcvbn: 0 (instantly guessed) to 4
 _WEAK_PASSWORD = "This password is too easy to guess. Try a few unrelated words"
 _METADATA_HOSTS = {"metadata.google.internal", "metadata.tencentyun.com"}
@@ -58,12 +58,10 @@ def label(value: str) -> str:
 
 def person_name(value: str) -> str:
     if not all(
-        char in _NAME_PUNCTUATION
-        or unicodedata.category(char)[0] in "LMN"
-        or char in "\u200c\u200d"
+        char in _NAME_PUNCTUATION or unicodedata.category(char)[0] in "LM" or char in "\u200c\u200d"
         for char in value
     ):
-        raise ValueError("Use letters, numbers, spaces and . , ' - ( ) / only")
+        raise ValueError("Use letters, spaces and . ' - / only")
     return value
 
 
