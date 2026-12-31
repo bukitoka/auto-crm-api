@@ -128,6 +128,10 @@ async def test_dashboard_summary(client: AsyncClient, admin_headers: dict[str, s
     assert by_stage["Qualification"]["deal_count"] == 1
     assert by_stage["Won"]["total_value"] == 40
     assert [task["title"] for task in summary["my_tasks"]] == ["Old task"]
+    this_month = summary["monthly_trends"][-1]
+    assert (this_month["won_value"], this_month["deals_won"], this_month["new_deals"]) == (40, 1, 2)
+    assert {p["priority"]: p["count"] for p in summary["open_tasks_by_priority"]}["medium"] == 1
+    assert len(summary["activity_by_day"]) == 84
 
 
 async def test_dashboard_rates_lists_and_team(
@@ -186,6 +190,10 @@ async def test_dashboard_rates_lists_and_team(
         for m in summary["team"]
     ]
     assert team == [("Ada Admin", 1, 150, 3)]
+
+    assert summary["activity_by_day"][-1] == {"day": str(today), "count": 1}
+    assert sum(month["deal_count"] for month in summary["forecast"]) == 1
+    assert summary["monthly_trends"][-1]["deals_lost"] == 1
 
     boss = (await client.get("/api/v1/dashboard/summary", headers=super_admin_headers)).json()
     assert [d["id"] for d in boss["deals_closing_soon"]] == [soon["id"]]

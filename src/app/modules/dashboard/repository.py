@@ -18,7 +18,7 @@ from app.modules.users.service import SERVICE_ACCOUNT_EMAIL
 _IS_OPEN_STAGE = and_(PipelineStage.is_won.is_(False), PipelineStage.is_lost.is_(False))
 _IS_OPEN_TASK = Task.status != TaskStatus.DONE
 
-TrendMetric = Literal["won_value", "deals_won", "new_contacts", "new_deals"]
+TrendMetric = Literal["won_value", "deals_won", "deals_lost", "new_contacts", "new_deals"]
 
 
 class DashboardRepository:
@@ -165,17 +165,42 @@ class DashboardRepository:
             total = (
                 func.coalesce(func.sum(Deal.value), 0) if metric == "won_value" else func.count()
             )
-            query = (
-                select(total)
-                .select_from(Deal)
-                .join(Deal.stage)
-                .where(PipelineStage.is_won.is_(True))
-            )
+            outcome = PipelineStage.is_lost if metric == "deals_lost" else PipelineStage.is_won
+            query = select(total).select_from(Deal).join(Deal.stage).where(outcome.is_(True))
         month = func.to_char(func.date_trunc("month", when), "YYYY-MM")
         result = await self.session.execute(
             query.add_columns(month.label("month")).where(when >= since).group_by(month)
         )
         return {row.month: float(row[0]) for row in result.all()}
+
+    async def activities_per_day_since(self, since: datetime) -> dict[date, int]:
+        """Activities per UTC day; days without any are absent."""
+        day = func.date(func.timezone("UTC", Activity.occurred_at))
+        result = await self.session.execute(
+            select(day.label("day"), func.count(Activity.id))
+            .where(Activity.occurred_at >= since)
+            .group_by(day)
+        )
+        return {day_: count for day_, count in result.all()}
+
+    async def open_tasks_by_priority(self) -> dict[str, int]:
+        result = await self.session.execute(
+            select(Task.priority, func.count(Task.id)).where(_IS_OPEN_TASK).group_by(Task.priority)
+        )
+        return {priority: count for priority, count in result.all()}
+
+    async def forecast_by_month(self, start: date, end: date) -> dict[str, tuple[int, float]]:
+        """Open deals expected to close in [start, end): month -> (count, value)."""
+        month = func.to_char(Deal.expected_close_date, "YYYY-MM")
+        result = await self.session.execute(
+            select(month.label("month"), func.count(Deal.id), func.sum(Deal.value))
+            .join(Deal.stage)
+            .where(
+                _IS_OPEN_STAGE, Deal.expected_close_date >= start, Deal.expected_close_date < end
+            )
+            .group_by(month)
+        )
+        return {key: (count, float(value or 0)) for key, count, value in result.all()}
 
     async def pipeline_by_stage(self) -> list[Row]:
         """One row per stage: (stage_id, stage_name, deal_count, total_value)."""

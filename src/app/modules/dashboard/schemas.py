@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from pydantic import BaseModel
 
@@ -6,6 +7,7 @@ from app.modules.activities.models import ActivityType
 from app.modules.activities.schemas import ActivityRead
 from app.modules.contacts.models import ContactStatus
 from app.modules.deals.schemas import DealRead
+from app.modules.tasks.models import TaskPriority
 from app.modules.tasks.schemas import TaskRead
 from app.shared.schemas import UserRef
 
@@ -34,6 +36,31 @@ class TeamMemberStats(BaseModel):
     open_tasks: int
 
 
+class MonthTrend(BaseModel):
+    month: str  # "2026-10"
+    won_value: float
+    deals_won: int
+    deals_lost: int
+    new_contacts: int
+    new_deals: int
+
+
+class MonthForecast(BaseModel):
+    month: str
+    deal_count: int
+    total_value: float
+
+
+class DayCount(BaseModel):
+    day: date
+    count: int
+
+
+class PriorityCount(BaseModel):
+    priority: TaskPriority
+    count: int
+
+
 class DashboardSummary(BaseModel):
     open_pipeline_value: float  # sum of deals in stages that are neither won nor lost
     won_this_month_value: float  # deals closed as won since the 1st of this month (UTC)
@@ -53,3 +80,7 @@ class DashboardSummary(BaseModel):
     team: list[TeamMemberStats]  # active admins, most won this month first
     recent_activities: list[ActivityRead]  # latest 10
     my_tasks: list[TaskRead]  # current user's open tasks, soonest due first (max 10)
+    monthly_trends: list[MonthTrend]  # last 6 calendar months, oldest first
+    forecast: list[MonthForecast]  # open deals by expected close month, this month onwards (6)
+    activity_by_day: list[DayCount]  # every day of the last 12 weeks, oldest first
+    open_tasks_by_priority: list[PriorityCount]  # every priority, highest first

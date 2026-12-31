@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,11 +10,16 @@ from app.modules.dashboard.repository import DashboardRepository, TrendMetric
 from app.modules.dashboard.schemas import (
     ActivityTypeCount,
     DashboardSummary,
+    DayCount,
+    MonthForecast,
+    MonthTrend,
+    PriorityCount,
     StageSummary,
     StatusCount,
     TeamMemberStats,
 )
 from app.modules.deals.schemas import DealRead
+from app.modules.tasks.models import TaskPriority
 from app.modules.tasks.repository import TaskRepository
 from app.modules.tasks.schemas import TaskRead
 from app.modules.users.models import User
@@ -25,6 +30,15 @@ RECENT_LIMIT = 10
 WIN_RATE_DAYS = 90
 ACTIVITY_DAYS = 30
 CLOSING_SOON_DAYS = 30
+TREND_MONTHS = 6
+FORECAST_MONTHS = 6
+HEATMAP_DAYS = 84
+
+
+def _add_months(day: date, months: int) -> date:
+    """The first day of the month `months` after the month of `day`."""
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, month + 1, 1)
 
 
 class DashboardService:
@@ -54,6 +68,43 @@ class DashboardService:
             series.append((month_key, totals.get(month_key, 0.0)))
         return series
 
+    async def monthly_trends(self) -> list[MonthTrend]:
+        metrics: tuple[TrendMetric, ...] = (
+            "won_value",
+            "deals_won",
+            "deals_lost",
+            "new_contacts",
+            "new_deals",
+        )
+        series = {metric: await self.monthly_trend(metric, TREND_MONTHS) for metric in metrics}
+        return [
+            MonthTrend.model_validate(
+                {"month": month, **{metric: series[metric][i][1] for metric in metrics}}
+            )
+            for i, (month, _) in enumerate(series["won_value"])
+        ]
+
+    async def forecast(self, today: date) -> list[MonthForecast]:
+        months = [_add_months(today, i) for i in range(FORECAST_MONTHS + 1)]
+        totals = await self.repo.forecast_by_month(months[0], months[-1])
+        rows = []
+        for first in months[:-1]:
+            key = f"{first.year}-{first.month:02d}"
+            count, value = totals.get(key, (0, 0.0))
+            rows.append(MonthForecast(month=key, deal_count=count, total_value=value))
+        return rows
+
+    async def activity_by_day(self, today: date) -> list[DayCount]:
+        first = today - timedelta(days=HEATMAP_DAYS - 1)
+        counts = await self.repo.activities_per_day_since(
+            utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+            - timedelta(days=HEATMAP_DAYS - 1)
+        )
+        return [
+            DayCount(day=day, count=counts.get(day, 0))
+            for day in (first + timedelta(days=i) for i in range(HEATMAP_DAYS))
+        ]
+
     async def summary(self, user: User) -> DashboardSummary:
         month_start = start_of_month_utc()
         today = today_utc()
@@ -73,6 +124,8 @@ class DashboardService:
         )
         activities = await self.activities.list_recent(limit=RECENT_LIMIT)
         my_tasks = await self.tasks.list_open_for_assignee(user.id, limit=RECENT_LIMIT)
+
+        priorities = await self.repo.open_tasks_by_priority()
 
         return DashboardSummary(
             open_pipeline_value=float(await self.repo.open_pipeline_value()),
@@ -120,4 +173,11 @@ class DashboardService:
             ],
             recent_activities=[ActivityRead.model_validate(a) for a in activities],
             my_tasks=[TaskRead.model_validate(t) for t in my_tasks],
+            monthly_trends=await self.monthly_trends(),
+            forecast=await self.forecast(today),
+            activity_by_day=await self.activity_by_day(today),
+            open_tasks_by_priority=[
+                PriorityCount(priority=p, count=priorities.get(p, 0))
+                for p in reversed(TaskPriority)
+            ],
         )

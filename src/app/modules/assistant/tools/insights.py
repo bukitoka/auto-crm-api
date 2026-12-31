@@ -25,7 +25,7 @@ from app.modules.tasks.schemas import TaskFilters
 
 class MonthlyTrendParams(BaseModel):
     metric: TrendMetric = Field(
-        description="won_value (money from won deals), deals_won, new_contacts or new_deals"
+        description="won_value (money from won deals), deals_won/lost, new_contacts or new_deals"
     )
     months: int = Field(default=6, ge=2, le=12, description="How many calendar months, ending now")
 
