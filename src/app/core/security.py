@@ -19,19 +19,25 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return _password_hash.verify(password, hashed_password)
 
 
-def create_access_token(user_id: uuid.UUID) -> str:
+def create_access_token(user_id: uuid.UUID, hashed_password: str) -> str:
+    """A login token. It carries the password fingerprint, so changing or resetting
+    the password signs every other session out."""
     expires_at = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": str(user_id), "exp": expires_at}
+    payload = {
+        "sub": str(user_id),
+        "pwd": _password_fingerprint(hashed_password),
+        "exp": expires_at,
+    }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> uuid.UUID | None:
-    """Return the user id stored in a token, or None if the token is invalid/expired."""
+def decode_access_token(token: str) -> tuple[uuid.UUID, str] | None:
+    """Return (user id, password fingerprint), or None if the token is invalid/expired."""
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
         if "purpose" in payload:  # e.g. a password-reset token is not a login token
             return None
-        return uuid.UUID(payload["sub"])
+        return uuid.UUID(payload["sub"]), payload["pwd"]
     except jwt.PyJWTError, KeyError, ValueError:
         return None
 

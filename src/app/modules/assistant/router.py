@@ -23,7 +23,7 @@ from app.modules.assistant.schemas import (
     MessageWithFiles,
     PageContext,
 )
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth.dependencies import CurrentUser, limit_ai
 from app.shared.pagination import Page, PageParamsDep
 
 router = APIRouter(prefix="/assistant/conversations", tags=["assistant"])
@@ -64,7 +64,12 @@ async def list_conversations(
     return await service.list_page(filters, params, user=user)
 
 
-@router.post("", response_model=ChatTurn, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ChatTurn,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_ai)],
+)
 async def start_conversation(
     data: MessageCreate,
     service: ConversationServiceDep,
@@ -77,7 +82,12 @@ async def start_conversation(
     return await service.start(data, user=user, ai=ai, mailer=mailer)
 
 
-@router.post("/with-files", response_model=ChatTurn, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/with-files",
+    response_model=ChatTurn,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_ai)],
+)
 async def start_conversation_with_files(
     service: ConversationServiceDep,
     user: CurrentUser,
@@ -103,7 +113,9 @@ async def get_conversation(
     return await service.get(conversation_id, user=user, with_messages=True)
 
 
-@router.post("/{conversation_id}/messages", response_model=ChatTurn)
+@router.post(
+    "/{conversation_id}/messages", response_model=ChatTurn, dependencies=[Depends(limit_ai)]
+)
 async def send_message(
     conversation_id: uuid.UUID,
     data: MessageCreate,
@@ -115,7 +127,11 @@ async def send_message(
     return await service.send(conversation_id, data, user=user, ai=ai, mailer=mailer)
 
 
-@router.post("/{conversation_id}/messages/with-files", response_model=ChatTurn)
+@router.post(
+    "/{conversation_id}/messages/with-files",
+    response_model=ChatTurn,
+    dependencies=[Depends(limit_ai)],
+)
 async def send_message_with_files(
     conversation_id: uuid.UUID,
     service: ConversationServiceDep,

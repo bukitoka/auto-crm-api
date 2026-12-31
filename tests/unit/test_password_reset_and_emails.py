@@ -39,7 +39,7 @@ def test_reset_token_round_trip() -> None:
 def test_reset_token_and_access_token_are_not_interchangeable() -> None:
     user = make_user()
     assert decode_access_token(create_password_reset_token(user.id, "hash")) is None
-    assert decode_password_reset_token(create_access_token(user.id)) is None
+    assert decode_password_reset_token(create_access_token(user.id, user.hashed_password)) is None
     assert decode_password_reset_token("garbage") is None
 
 
@@ -94,9 +94,9 @@ async def test_reset_password_sets_new_hash(auth: AuthService, session: AsyncMoc
     auth.user_repo.get.return_value = user
     token = create_password_reset_token(user.id, "old-hash")
 
-    await auth.reset_password(ResetPasswordRequest(token=token, password="brand-new-pass"))
+    await auth.reset_password(ResetPasswordRequest(token=token, password="brand-new-pass-1"))
 
-    assert verify_password("brand-new-pass", user.hashed_password)
+    assert verify_password("brand-new-pass-1", user.hashed_password)
     session.commit.assert_awaited_once()
 
 
@@ -104,10 +104,10 @@ async def test_reset_link_works_only_once(auth: AuthService) -> None:
     user = make_user(hashed_password="old-hash")
     auth.user_repo.get.return_value = user
     token = create_password_reset_token(user.id, "old-hash")
-    await auth.reset_password(ResetPasswordRequest(token=token, password="first-new-pass"))
+    await auth.reset_password(ResetPasswordRequest(token=token, password="first-new-pass-1"))
 
     with pytest.raises(BadRequestError, match="invalid or has expired"):
-        await auth.reset_password(ResetPasswordRequest(token=token, password="second-new-pass"))
+        await auth.reset_password(ResetPasswordRequest(token=token, password="second-new-pass-1"))
 
 
 @pytest.mark.parametrize("case", ["bad-token", "unknown-user", "inactive-user"])
@@ -117,7 +117,7 @@ async def test_reset_password_rejects_invalid_requests(auth: AuthService, case: 
     token = "nope" if case == "bad-token" else create_password_reset_token(user.id, "hash")
 
     with pytest.raises(BadRequestError):
-        await auth.reset_password(ResetPasswordRequest(token=token, password="whatever-123"))
+        await auth.reset_password(ResetPasswordRequest(token=token, password="Kopi-tangga-47"))
 
 
 @pytest.fixture

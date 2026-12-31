@@ -5,6 +5,7 @@ import io
 import re
 import uuid
 from pathlib import PurePosixPath
+from typing import Annotated
 
 from fastapi import UploadFile
 from PIL import Image, UnidentifiedImageError
@@ -20,6 +21,7 @@ from app.modules.users.models import User
 from app.shared.images import ALLOWED_FORMATS
 from app.shared.record_links import RECORD_MODELS, RecordLinks, validate_link
 from app.shared.schemas import ORMModel
+from app.shared.validation import Notes
 
 MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 # A scan is shown to the user, not sent to the AI, so it can be longer than a prompt.
@@ -50,11 +52,15 @@ def _image_mime(content: bytes) -> str:
 
 
 class DocumentInput(RecordLinks):
-    notes: str | None = Field(default=None, max_length=1000)
+    notes: Annotated[Notes, Field(max_length=1000)] | None = None
 
 
-class DocumentRead(ORMModel, DocumentInput):
+class DocumentRead(ORMModel):
     id: uuid.UUID
+    notes: str | None
+    contact_id: uuid.UUID | None
+    company_id: uuid.UUID | None
+    deal_id: uuid.UUID | None
     filename: str
     content_type: str
     size: int

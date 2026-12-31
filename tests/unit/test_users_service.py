@@ -21,7 +21,7 @@ def service(session: AsyncMock) -> UserService:
 
 
 async def test_create_admin_makes_a_plain_admin(service: UserService) -> None:
-    data = AdminCreate(email="Next@Example.com", password="pw123456", full_name="Next")
+    data = AdminCreate(email="Next@Example.com", password="Kopi-tangga-47", full_name="Next")
 
     user = await service.create_admin(data)
 
@@ -30,7 +30,7 @@ async def test_create_admin_makes_a_plain_admin(service: UserService) -> None:
         UserRole.ADMIN,
         False,
     )
-    assert verify_password("pw123456", user.hashed_password)
+    assert verify_password("Kopi-tangga-47", user.hashed_password)
     service.session.commit.assert_awaited_once()
 
 
@@ -39,19 +39,21 @@ async def test_create_admin_with_existing_email_conflicts(service: UserService) 
 
     with pytest.raises(ConflictError, match="already exists"):
         await service.create_admin(
-            AdminCreate(email="user@example.com", password="pw123456", full_name="Dup")
+            AdminCreate(email="user@example.com", password="Kopi-tangga-47", full_name="Dup")
         )
     service.session.commit.assert_not_awaited()
 
 
 async def test_setup_creates_the_super_admin_once(service: UserService) -> None:
     service.repo.super_admin_exists.return_value = False
-    user = await service.setup(email="Root@Example.com", password="pw123456", full_name="Root")
+    user = await service.setup(
+        email="Root@Example.com", password="Kopi-tangga-47", full_name="Root"
+    )
     assert (user.email, user.is_super_admin) == ("root@example.com", True)
 
     service.repo.super_admin_exists.return_value = True
     with pytest.raises(ConflictError, match="already set up"):
-        await service.setup(email="two@example.com", password="pw123456", full_name="Two")
+        await service.setup(email="two@example.com", password="Kopi-tangga-47", full_name="Two")
 
 
 async def test_set_password(service: UserService) -> None:
@@ -163,14 +165,14 @@ async def test_change_password_requires_current_password(service: UserService) -
 
     with pytest.raises(BadRequestError, match="Current password is incorrect"):
         await service.change_password(
-            user, PasswordChange(current_password="wrong", password="new-password")
+            user, PasswordChange(current_password="wrong", password="new-password-1")
         )
     service.session.commit.assert_not_awaited()
 
     await service.change_password(
-        user, PasswordChange(current_password="old-password", password="new-password")
+        user, PasswordChange(current_password="old-password", password="new-password-1")
     )
-    assert verify_password("new-password", user.hashed_password)
+    assert verify_password("new-password-1", user.hashed_password)
     service.session.commit.assert_awaited_once()
 
 

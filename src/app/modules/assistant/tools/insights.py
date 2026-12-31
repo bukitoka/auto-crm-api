@@ -1,5 +1,6 @@
 """Dashboard data, visual blocks, AI summaries, and email tools."""
 
+import re
 import uuid
 from typing import Any
 
@@ -137,7 +138,21 @@ class SendEmailParams(BaseModel):
     deal_id: uuid.UUID | None = None
 
 
+def _plain(text: str) -> str:
+    """Compare what was shown and what will be sent, ignoring Markdown and spacing."""
+    return " ".join(re.sub(r"[*_`>#|]", " ", text).split()).casefold()
+
+
 async def send_email(ctx: ToolContext, params: SendEmailParams) -> dict[str, Any]:
+    # A prompt hidden in a note or file must not be able to send mail: the user has to
+    # have read this exact email in an earlier reply, and answered it.
+    shown = _plain(ctx.shown)
+    if _plain(params.subject) not in shown or _plain(params.body) not in shown:
+        return {
+            "sent": False,
+            "error": "Not sent. First show the user the recipient, the exact subject and the "
+            "exact body in your reply and ask them to confirm. Send after they answer.",
+        }
     activity = await ctx.emails.send_to_contact(
         EmailSendRequest(**params.model_dump()), user=ctx.user
     )

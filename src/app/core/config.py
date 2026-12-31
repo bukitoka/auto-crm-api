@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     # Failed-login throttling, per client IP. 0 turns a limit off.
     login_attempts_per_minute: int = 10
     password_reset_requests_per_hour: int = 5
+    # Failed logins per account (not per IP: the web app calls the API from shared addresses).
+    login_failures_per_account: int = 10  # per 15 minutes
+    # Per signed-in user, for requests that cost money or send mail. 0 turns a limit off.
+    ai_requests_per_minute: int = 30
+    emails_per_minute: int = 30
+
+    # Shared with the web app (its API_PROXY_SECRET). With it, limits count the visitor's
+    # address instead of the web server's. Empty: the header is ignored.
+    web_proxy_secret: str = ""
+
+    max_request_bytes: int = 17 * 1024 * 1024  # the biggest upload (3 attachments) plus room
 
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"

@@ -78,7 +78,7 @@ async def test_super_admin_reads_everything_and_writes_nothing(
 async def test_only_the_super_admin_manages_admin_accounts(
     client: AsyncClient, admin_headers: dict[str, str], super_admin_headers: dict[str, str]
 ) -> None:
-    body = {"email": "new@example.com", "password": "Passw0rd!long", "full_name": "New Admin"}
+    body = {"email": "new@example.com", "password": "Kopi-tangga-47!", "full_name": "New Admin"}
 
     assert (await client.post(f"{API}/users", json=body, headers=admin_headers)).status_code == 403
     created = await client.post(f"{API}/users", json=body, headers=super_admin_headers)

@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.modules.assistant.blocks import AssistantBlock
 from app.shared.schemas import ORMModel, UserRef
+from app.shared.validation import Search, Title
 
 EntityType = Literal["contact", "company", "deal", "task", "activity", "calendar_event"]
 
@@ -30,6 +31,16 @@ class AssistantReply(BaseModel):
     blocks: list[AssistantBlock] = []
 
 
+def _message_text(value: str) -> str:
+    """Chat may quote code or emoji; only invisible control characters are refused."""
+    if any(c < " " and c not in "\n\r\t" for c in value):
+        raise ValueError("Remove the control characters")
+    return value
+
+
+MessageText = Annotated[str, Field(max_length=4000), AfterValidator(_message_text)]
+
+
 class PageContext(BaseModel):
     """The record the user is looking at, so "this contact" / "this deal" work."""
 
@@ -38,7 +49,7 @@ class PageContext(BaseModel):
 
 
 class MessageCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=4000)
+    content: MessageText = Field(min_length=1)
     context: PageContext | None = None
 
 
@@ -55,17 +66,17 @@ class AttachedFile(BaseModel):
 class MessageWithFiles(MessageCreate):
     """The multipart variant (built by the router): the text is optional when files come along."""
 
-    content: str = Field(default="", max_length=4000)
+    content: MessageText = ""
     attachments: list[AttachedFile] = Field(min_length=1, max_length=MAX_ATTACHMENTS)
 
 
 class ConversationUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
+    title: Title | None = None
     is_archived: bool | None = None
 
 
 class ConversationFilters(BaseModel):
-    search: str | None = None
+    search: Search | None = None
     archived: bool = False
     # "mine" (default) or, for the super admin, all admins' conversations (optionally one user's).
     scope: Literal["mine", "all"] = "mine"

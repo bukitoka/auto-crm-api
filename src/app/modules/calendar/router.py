@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, status
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import select
 
 from app.core.database import SessionDep
@@ -15,14 +15,15 @@ from app.modules.tasks.models import Task, TaskStatus
 from app.shared.record_links import RECORD_MODELS, RecordLinks, validate_link
 from app.shared.schemas import ORMModel
 from app.shared.utils import utc_now
+from app.shared.validation import Notes, Title
 
 router = APIRouter(prefix="/calendar/events", tags=["calendar"])
 
 
 class EventInput(RecordLinks):
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    title: Title
     color: EventColor = EventColor.TEAL
-    notes: str | None = Field(default=None, max_length=4000)
+    notes: Annotated[Notes, Field(max_length=4000)] | None = None
     starts_at: AwareDatetime
     ends_at: AwareDatetime
 
@@ -33,9 +34,19 @@ class EventInput(RecordLinks):
         return self
 
 
-class EventRead(ORMModel, EventInput):
+class EventRead(ORMModel):
+    """Not built on `EventInput`: synced and older events must stay readable."""
+
     id: uuid.UUID
     owner_id: uuid.UUID
+    title: str
+    color: EventColor
+    notes: str | None
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    contact_id: uuid.UUID | None
+    company_id: uuid.UUID | None
+    deal_id: uuid.UUID | None
 
 
 @router.get("", response_model=list[EventRead])

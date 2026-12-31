@@ -14,6 +14,7 @@ from app.modules.documents.router import router as documents_router
 from app.modules.duplicates.router import router as duplicates_router
 from app.modules.emails.router import router as emails_router
 from app.modules.integrations.router import router as integrations_router
+from app.modules.passkeys.router import router as passkeys_router
 from app.modules.pipeline.router import router as pipeline_router
 from app.modules.tasks.router import router as tasks_router
 from app.modules.users.router import router as users_router
@@ -23,6 +24,7 @@ from app.modules.workspace_sync.router import router as workspace_sync_router
 api_router = APIRouter()
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
+api_router.include_router(passkeys_router)
 api_router.include_router(companies_router)
 api_router.include_router(contacts_router)
 api_router.include_router(pipeline_router)

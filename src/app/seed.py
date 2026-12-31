@@ -54,12 +54,12 @@ from app.shared.utils import today_utc, utc_now
 RANDOM_SEED = 42
 
 # The boss: sees every admin's data, owns nothing and is hidden from user lists.
-SUPER_ADMIN = ("superadmin@example.com", "superadmin12345", "Super Admin")
+SUPER_ADMIN = ("superadmin@example.com", "Boss-kopi-tangga-47", "Super Admin")
 ADMINS = [
-    ("alex@example.com", "admin12345", "Alex Admin"),
-    ("sarah@example.com", "admin12345", "Sarah Chen"),
-    ("marco@example.com", "admin12345", "Marco Rossi"),
-    ("priya@example.com", "admin12345", "Priya Patel"),
+    ("alex@example.com", "Demo-kopi-tangga-47", "Alex Admin"),
+    ("sarah@example.com", "Demo-kopi-tangga-47", "Sarah Chen"),
+    ("marco@example.com", "Demo-kopi-tangga-47", "Marco Rossi"),
+    ("priya@example.com", "Demo-kopi-tangga-47", "Priya Patel"),
 ]
 
 COMPANY_COUNT = 10

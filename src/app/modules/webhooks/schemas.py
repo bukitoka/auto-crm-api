@@ -1,21 +1,23 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import AnyHttpUrl, BaseModel, field_validator
+from pydantic import AfterValidator, AnyHttpUrl, BaseModel, field_validator
 
 from app.core.events import Event
 from app.shared.schemas import ORMModel, reject_null
+from app.shared.validation import webhook_target
 
 
 class WebhookCreate(BaseModel):
     event: Event
-    target_url: AnyHttpUrl
+    target_url: Annotated[AnyHttpUrl, AfterValidator(webhook_target)]
     is_active: bool = True
 
 
 class WebhookUpdate(BaseModel):
     event: Event | None = None
-    target_url: AnyHttpUrl | None = None
+    target_url: Annotated[AnyHttpUrl | None, AfterValidator(webhook_target)] = None
     is_active: bool | None = None
 
     _not_null = field_validator("event", "target_url", "is_active")(reject_null)

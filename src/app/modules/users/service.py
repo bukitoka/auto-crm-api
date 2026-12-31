@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.security import hash_password, verify_password
 from app.core.storage import Storage, get_storage
+from app.modules.passkeys.service import remove_passkeys
 from app.modules.users.models import SERVICE_ACCOUNT_EMAIL, SERVICE_ACCOUNT_NAME, User, UserRole
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import (
@@ -17,6 +18,15 @@ from app.modules.users.schemas import (
 )
 from app.shared.images import replace_image
 from app.shared.pagination import Page, PageParams
+from app.shared.validation import strong_password
+
+
+def require_unguessable(password: str, user: User) -> None:
+    """The schema cannot know whose password it is; refuse one made of their name or email."""
+    try:
+        strong_password(password, user.email, user.full_name)
+    except ValueError as exc:
+        raise BadRequestError(str(exc)) from exc
 
 
 class UserService:
@@ -97,7 +107,9 @@ class UserService:
             if taken is not None and taken.id != user.id:
                 raise ConflictError("A user with this email already exists")
         if "password" in changes:
+            require_unguessable(changes["password"], user)
             changes["hashed_password"] = hash_password(changes.pop("password"))
+            await remove_passkeys(self.session, user.id)
         for field, value in changes.items():
             setattr(user, field, value)
         await self.session.commit()
@@ -121,6 +133,7 @@ class UserService:
         await self.session.refresh(user, with_for_update=True)
         if not verify_password(data.current_password, user.hashed_password):
             raise BadRequestError("Current password is incorrect")
+        require_unguessable(data.password, user)
         user.hashed_password = hash_password(data.password)
         await self.session.commit()
 

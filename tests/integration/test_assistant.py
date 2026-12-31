@@ -581,7 +581,7 @@ async def test_every_tool_runs_against_the_api(
             ("score_contact", {"contact_id": contact_id}),
             ("send_email", {"contact_id": contact_id, "subject": "Hi", "body": "Hello Sam"}),
         ),
-        says("All done."),
+        says("All done.\n\nTo Sam\nSubject: **Hi**\n\n> Hello Sam\n\nSend it?"),
     ]
 
     response = await client.post(URL, json=message("Do lots of things"), headers=admin_headers)
@@ -603,8 +603,20 @@ async def test_every_tool_runs_against_the_api(
     assert reads[11] == {"subject": "Hi", "body": "Hello Sam", "sent": False}
 
     writes = ai.tool_results(2)
+    refused = writes.pop()  # nobody had read that email yet
+    assert refused["sent"] is False and mailer.outbox == []
     assert all("error" not in result for result in writes), writes
+
+    ai.script = [
+        calls(("send_email", {"contact_id": contact_id, "subject": "Hi", "body": "Hello Sam"})),
+        says("Sent."),
+    ]
+    conversation = response.json()["conversation"]["id"]
+    confirmed = await client.post(
+        f"{URL}/{conversation}/messages", json=message("Yes, send it"), headers=admin_headers
+    )
     actions = response.json()["messages"][1]["actions"]
+    actions += confirmed.json()["messages"][1]["actions"]
     assert [a["kind"] for a in actions] == [
         "updated",
         "completed",
@@ -663,7 +675,9 @@ async def test_super_admin_assistant_manages_admins(
         calls(("create_admin", {"email": "newbie@example.com", "full_name": "Nina New"})),
         says("Created."),
     ]
-    await client.post(URL, json=message("Add Nina"), headers=super_admin_headers)
+    await client.post(
+        URL, json=message("Add Nina as admin, newbie@example.com"), headers=super_admin_headers
+    )
     created = ai.tool_results()[0]
     assert created["created_admin"]["email"] == "newbie@example.com"
     assert created["temporary_password"]
@@ -673,7 +687,7 @@ async def test_super_admin_assistant_manages_admins(
         calls(("list_users", {})),
         says("Done."),
     ]
-    await client.post(URL, json=message("Deactivate Nina"), headers=super_admin_headers)
+    await client.post(URL, json=message("Deactivate Nina New"), headers=super_admin_headers)
     users = ai.tool_results()[1]["users"]
     assert [(u["name"], u["active"]) for u in users if u["name"] == "Nina New"] == [
         ("Nina New", False)

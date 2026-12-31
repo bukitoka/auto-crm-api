@@ -179,7 +179,7 @@ async def test_password_reset_flow(
     token = match.group(1)
 
     reset = await client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "password": "a-new-password"}
+        "/api/v1/auth/reset-password", json={"token": token, "password": "a-new-password-1"}
     )
     assert reset.status_code == 204
 
@@ -188,12 +188,12 @@ async def test_password_reset_flow(
     )
     assert old_login.status_code == 401
     new_login = await client.post(
-        "/api/v1/auth/login", json={"email": "admin@example.com", "password": "a-new-password"}
+        "/api/v1/auth/login", json={"email": "admin@example.com", "password": "a-new-password-1"}
     )
     assert new_login.status_code == 200
 
     reused = await client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "password": "another-password"}
+        "/api/v1/auth/reset-password", json={"token": token, "password": "another-password-1"}
     )
     assert reused.status_code == 400
 

@@ -8,6 +8,7 @@ from app.modules.contacts.models import Contact
 from app.modules.deals.models import Deal
 from app.modules.documents.models import Document
 from app.modules.integrations.models import LeadRouting
+from app.modules.passkeys.models import Passkey
 from app.modules.pipeline.models import PipelineStage
 from app.modules.tasks.models import Task
 from app.modules.users.models import User
@@ -26,6 +27,7 @@ __all__ = [
     "Deal",
     "Document",
     "LeadRouting",
+    "Passkey",
     "PipelineStage",
     "SyncImport",
     "Task",

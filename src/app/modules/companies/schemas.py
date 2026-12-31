@@ -6,15 +6,16 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.shared.schemas import ImageUrl, ORMModel, UserRef, reject_null
 from app.shared.sorting import SortOrder
+from app.shared.validation import CompanyName, Domain, Industry, Notes, Search, ShortLabel, Website
 
 
 class CompanyBase(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
-    domain: str | None = Field(default=None, max_length=255)
-    industry: str | None = Field(default=None, max_length=100)
-    size: str | None = Field(default=None, max_length=50)
-    website: str | None = Field(default=None, max_length=255)
-    notes: str | None = None
+    name: CompanyName
+    domain: Domain | None = None
+    industry: Industry | None = None
+    size: ShortLabel | None = None
+    website: Website | None = None
+    notes: Notes | None = None
 
 
 class CompanyCreate(CompanyBase):
@@ -22,20 +23,20 @@ class CompanyCreate(CompanyBase):
 
 
 class CompanyUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-    domain: str | None = Field(default=None, max_length=255)
-    industry: str | None = Field(default=None, max_length=100)
-    size: str | None = Field(default=None, max_length=50)
-    website: str | None = Field(default=None, max_length=255)
-    notes: str | None = None
+    name: CompanyName | None = None
+    domain: Domain | None = None
+    industry: Industry | None = None
+    size: ShortLabel | None = None
+    website: Website | None = None
+    notes: Notes | None = None
     owner_id: uuid.UUID | None = None
 
     _not_null = field_validator("name")(reject_null)
 
 
 class CompanyFilters(BaseModel):
-    search: str | None = None
-    industry: str | None = None
+    search: Search | None = None
+    industry: Search | None = None
     sort: Literal["name", "industry", "created_at"] | None = None
     order: SortOrder = SortOrder.ASC
 

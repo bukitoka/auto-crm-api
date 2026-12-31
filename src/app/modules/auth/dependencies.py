@@ -14,6 +14,7 @@ from app.core.access import scope_for, set_scope
 from app.core.database import SessionDep
 from app.core.email import MailerDep
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
+from app.core.rate_limit import ai_limiter, email_limiter
 from app.core.security import is_valid_api_key
 from app.modules.auth.service import AuthService
 from app.modules.users.models import User
@@ -48,6 +49,16 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def limit_ai(user: CurrentUser) -> None:
+    ai_limiter.check(str(user.id))
+    ai_limiter.record(str(user.id))
+
+
+async def limit_email(user: CurrentUser) -> None:
+    email_limiter.check(str(user.id))
+    email_limiter.record(str(user.id))
 
 
 async def require_working_user(user: CurrentUser) -> User:

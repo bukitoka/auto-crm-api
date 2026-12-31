@@ -2,16 +2,17 @@ import uuid
 from datetime import datetime
 from typing import Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, model_validator
 
 from app.modules.activities.models import ActivityType
 from app.shared.schemas import ContactRef, DealRef, ORMModel, UserRef
+from app.shared.validation import Body, Search, Title
 
 
 class ActivityCreate(BaseModel):
     type: ActivityType
-    subject: str = Field(min_length=1, max_length=200)
-    body: str | None = None
+    subject: Title
+    body: Body | None = None
     occurred_at: datetime | None = None  # defaults to now
     contact_id: uuid.UUID | None = None
     deal_id: uuid.UUID | None = None
@@ -24,7 +25,7 @@ class ActivityCreate(BaseModel):
 
 
 class ActivityFilters(BaseModel):
-    search: str | None = None
+    search: Search | None = None
     contact_id: uuid.UUID | None = None
     deal_id: uuid.UUID | None = None
     type: ActivityType | None = None

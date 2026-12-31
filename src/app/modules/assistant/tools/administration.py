@@ -12,6 +12,7 @@ from app.modules.assistant.tools.results import _page
 from app.modules.integrations.models import LeadRouting
 from app.modules.users.schemas import AdminCreate, UserUpdate
 from app.modules.webhooks.models import WebhookDelivery
+from app.shared.validation import FullName
 
 
 async def list_users(ctx: ToolContext, _: NoParams) -> dict[str, Any]:
@@ -32,11 +33,19 @@ async def list_users(ctx: ToolContext, _: NoParams) -> dict[str, Any]:
 
 class CreateAdminParams(BaseModel):
     email: EmailStr
-    full_name: str = Field(min_length=1, max_length=200)
+    full_name: FullName
+
+
+def _named(ctx: ToolContext, *names: str) -> bool:
+    """Did the user name this person themselves? Stops text in records from doing it."""
+    asked = ctx.asked.casefold()
+    return any(name.casefold() in asked for name in names)
 
 
 async def create_admin(ctx: ToolContext, params: CreateAdminParams) -> dict[str, Any]:
-    password = secrets.token_urlsafe(12)
+    if not _named(ctx, params.email):
+        return {"error": "Ask the user to type the new admin's email address to confirm"}
+    password = f"{secrets.token_urlsafe(12)}a7"  # always meets the password rule
     admin = await ctx.users.create_admin(
         AdminCreate(email=params.email, password=password, full_name=params.full_name)
     )
@@ -52,6 +61,9 @@ class SetAdminActiveParams(BaseModel):
 
 
 async def set_admin_active(ctx: ToolContext, params: SetAdminActiveParams) -> dict[str, Any]:
+    target = await ctx.users.get(params.user_id)
+    if not _named(ctx, target.email, target.full_name):
+        return {"error": "Ask the user to type that admin's name or email to confirm"}
     admin = await ctx.users.update(params.user_id, UserUpdate(is_active=params.active))
     return {"admin": {"id": str(admin.id), "name": admin.full_name, "active": admin.is_active}}
 

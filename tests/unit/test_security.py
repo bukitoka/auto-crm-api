@@ -25,13 +25,14 @@ def test_verify_password_accepts_the_right_password_only() -> None:
 def test_access_token_round_trip_returns_the_user_id() -> None:
     user_id = uuid.uuid7()
 
-    token = security.create_access_token(user_id)
+    token = security.create_access_token(user_id, "hash")
 
-    assert security.decode_access_token(token) == user_id
+    decoded = security.decode_access_token(token)
+    assert decoded is not None and decoded[0] == user_id
 
 
 def test_access_token_expires_after_the_configured_minutes() -> None:
-    token = security.create_access_token(uuid.uuid7())
+    token = security.create_access_token(uuid.uuid7(), "hash")
 
     payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     expires_at = datetime.fromtimestamp(payload["exp"], UTC)

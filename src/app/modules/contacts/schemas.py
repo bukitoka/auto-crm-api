@@ -7,30 +7,39 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.modules.contacts.models import ContactStatus
 from app.shared.schemas import CompanyRef, ImageUrl, ORMModel, UserRef, reject_null
 from app.shared.sorting import SortOrder
+from app.shared.validation import (
+    JobTitle,
+    OptionalPersonName,
+    PersonName,
+    Phone,
+    Search,
+    ShortLabel,
+    Tags,
+)
 
 
 class ContactCreate(BaseModel):
-    first_name: str = Field(min_length=1, max_length=100)
-    last_name: str | None = Field(default=None, max_length=100)
+    first_name: PersonName
+    last_name: OptionalPersonName | None = None
     email: EmailStr | None = None
-    phone: str | None = Field(default=None, max_length=50)
-    job_title: str | None = Field(default=None, max_length=150)
+    phone: Phone | None = None
+    job_title: JobTitle | None = None
     status: ContactStatus = ContactStatus.LEAD
-    source: str = Field(default="manual", max_length=50)
-    tags: list[str] = []
+    source: ShortLabel = "manual"
+    tags: Tags = []
     company_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None  # defaults to the current user
 
 
 class ContactUpdate(BaseModel):
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
-    last_name: str | None = Field(default=None, max_length=100)
+    first_name: PersonName | None = None
+    last_name: OptionalPersonName | None = None
     email: EmailStr | None = None
-    phone: str | None = Field(default=None, max_length=50)
-    job_title: str | None = Field(default=None, max_length=150)
+    phone: Phone | None = None
+    job_title: JobTitle | None = None
     status: ContactStatus | None = None
-    source: str | None = Field(default=None, max_length=50)
-    tags: list[str] | None = None
+    source: ShortLabel | None = None
+    tags: Tags | None = None
     company_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
 
@@ -38,7 +47,7 @@ class ContactUpdate(BaseModel):
 
 
 class ContactFilters(BaseModel):
-    search: str | None = None
+    search: Search | None = None
     status: ContactStatus | None = None
     company_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None

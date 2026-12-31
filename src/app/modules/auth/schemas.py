@@ -1,10 +1,19 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Self
+
+from pydantic import BaseModel, EmailStr, Field, model_validator
+
+from app.shared.validation import FullName, NewPassword, strong_password
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=200)
+    password: NewPassword
+    full_name: FullName
+
+    @model_validator(mode="after")
+    def password_is_not_personal(self) -> Self:
+        strong_password(self.password, self.email, self.full_name)
+        return self
 
 
 class SetupStatus(BaseModel):
@@ -13,7 +22,7 @@ class SetupStatus(BaseModel):
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
 
 
 class TokenResponse(BaseModel):
@@ -26,8 +35,8 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: str = Field(min_length=1)
-    password: str = Field(min_length=8, max_length=128)
+    token: str = Field(min_length=1, max_length=2000)
+    password: NewPassword
 
 
 class MessageResponse(BaseModel):

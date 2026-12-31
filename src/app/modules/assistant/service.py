@@ -136,7 +136,7 @@ class ConversationService:
 
         # If the AI call fails, nothing is stored: the user can simply send again.
         result = await AssistantAgent(self.session, ai, mailer).reply(
-            history, user=user, context=data.context
+            history, user=user, context=data.context, asked=data.content
         )
         conversation = await self.get(conversation_id, user=user)
         pending_title = await self._title_needs_generation(conversation)

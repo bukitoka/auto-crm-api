@@ -1,9 +1,11 @@
 import logging
+from functools import lru_cache
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.email import BaseMailer, get_mailer
 from app.core.exceptions import AppError, AuthenticationError, BadRequestError
+from app.core.rate_limit import account_limiter
 from app.core.security import (
     create_access_token,
     create_password_reset_token,
@@ -22,11 +24,17 @@ from app.modules.auth.schemas import (
     SetupStatus,
     TokenResponse,
 )
+from app.modules.passkeys.service import remove_passkeys
 from app.modules.users.models import SERVICE_ACCOUNT_EMAIL, User
 from app.modules.users.repository import UserRepository
-from app.modules.users.service import UserService
+from app.modules.users.service import UserService, require_unguessable
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache
+def _no_user_hash() -> str:
+    return hash_password("no-such-account-0")
 
 
 class AuthService:
@@ -45,17 +53,28 @@ class AuthService:
         )
 
     async def login(self, data: LoginRequest) -> TokenResponse:
+        account = data.email.lower()
+        account_limiter.check(account)
         user = await self.user_repo.get_by_email(data.email)
-        if user is None or not verify_password(data.password, user.hashed_password):
+        # Verify even without a user, so response time does not reveal which emails exist.
+        hashed = user.hashed_password if user else _no_user_hash()
+        if not verify_password(data.password, hashed) or user is None:
+            account_limiter.record(account)
             raise AuthenticationError("Incorrect email or password")
+        account_limiter.clear(account)
         if not user.is_active:
             raise AuthenticationError("This account is disabled")
-        return TokenResponse(access_token=create_access_token(user.id))
+        return TokenResponse(access_token=create_access_token(user.id, user.hashed_password))
 
     async def user_from_token(self, token: str) -> User:
-        user_id = decode_access_token(token)
-        user = await self.user_repo.get(user_id) if user_id else None
-        if user is None or not user.is_active:
+        decoded = decode_access_token(token)
+        user = await self.user_repo.get(decoded[0]) if decoded else None
+        if (
+            decoded is None
+            or user is None
+            or not user.is_active
+            or not password_matches_fingerprint(user.hashed_password, decoded[1])
+        ):
             raise AuthenticationError("Invalid or expired token")
         return user
 
@@ -84,7 +103,9 @@ class AuthService:
             or not password_matches_fingerprint(user.hashed_password, decoded[1])
         ):
             raise BadRequestError("This reset link is invalid or has expired")
+        require_unguessable(data.password, user)
         user.hashed_password = hash_password(data.password)
+        await remove_passkeys(self.session, user.id)
         await self.session.commit()
 
     async def service_account(self) -> User:

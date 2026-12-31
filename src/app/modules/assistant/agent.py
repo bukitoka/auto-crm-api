@@ -42,10 +42,16 @@ class AssistantAgent:
         self.mailer = mailer
 
     async def reply(
-        self, history: list[dict[str, Any]], *, user: User, context: PageContext | None
+        self,
+        history: list[dict[str, Any]],
+        *,
+        user: User,
+        context: PageContext | None,
+        asked: str = "",
     ) -> AssistantReply:
         """Answer the last user message in `history` ([{role, content}, ...])."""
-        ctx = ToolContext(self.session, user, self.ai, self.mailer)
+        shown = next((m["content"] for m in reversed(history) if m["role"] == "assistant"), "")
+        ctx = ToolContext(self.session, user, self.ai, self.mailer, asked=asked, shown=shown)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _system_prompt(user, context)},
             *map(_as_sent_reply, history),

@@ -3,6 +3,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.shared.schemas import ORMModel, reject_null
+from app.shared.validation import StageName
 
 
 class StageRead(ORMModel):
@@ -18,7 +19,7 @@ class StageRead(ORMModel):
 class StageCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    name: str = Field(min_length=1, max_length=100)
+    name: StageName
     probability: int = Field(default=0, ge=0, le=100)  # percent
     is_won: bool = False
     is_lost: bool = False
@@ -27,7 +28,7 @@ class StageCreate(BaseModel):
 class StageUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: StageName | None = None
     probability: int | None = Field(default=None, ge=0, le=100)
     is_won: bool | None = None
     is_lost: bool | None = None
@@ -38,4 +39,4 @@ class StageUpdate(BaseModel):
 class StageOrder(BaseModel):
     """Every stage id, in the new order."""
 
-    stage_ids: list[uuid.UUID] = Field(min_length=1)
+    stage_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)

@@ -1,8 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, UploadFile, status
+from fastapi import APIRouter, Depends, UploadFile, status
 
+from app.core.rate_limit import login_limiter
+from app.core.security import create_access_token
 from app.modules.auth.dependencies import CurrentUser, SuperAdminUser
+from app.modules.auth.schemas import TokenResponse
 from app.modules.users.dependencies import UserServiceDep
 from app.modules.users.schemas import (
     AdminCreate,
@@ -38,9 +41,11 @@ async def update_my_profile(data: ProfileUpdate, service: UserServiceDep, user: 
     return await service.update_profile(user, data)
 
 
-@router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/me/password", response_model=TokenResponse, dependencies=[Depends(login_limiter)])
 async def change_my_password(data: PasswordChange, service: UserServiceDep, user: CurrentUser):
+    """Every other session is signed out; the caller gets a fresh token to stay in."""
     await service.change_password(user, data)
+    return TokenResponse(access_token=create_access_token(user.id, user.hashed_password))
 
 
 @router.put("/me/avatar", response_model=UserRead)

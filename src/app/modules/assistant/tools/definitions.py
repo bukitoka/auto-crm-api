@@ -35,6 +35,8 @@ class ToolContext:
     user: User
     ai: AIClient
     mailer: BaseMailer
+    asked: str = ""  # what the user typed for this turn (never text from files or records)
+    shown: str = ""  # the assistant's previous reply, which the user has read
     actions: list[AssistantAction] = field(default_factory=list)
     blocks: list[AssistantBlock] = field(default_factory=list)
 

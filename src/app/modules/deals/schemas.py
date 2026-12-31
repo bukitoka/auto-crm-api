@@ -7,14 +7,15 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.shared.schemas import CompanyRef, ContactRef, ORMModel, StageRef, UserRef, reject_null
 from app.shared.sorting import SortOrder
+from app.shared.validation import Currency, Search, Title
 
 Money = Decimal  # input amounts; responses use float for frontend simplicity
 
 
 class DealCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: Title
     value: Money = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2)
-    currency: str = Field(default="USD", min_length=3, max_length=3)
+    currency: Currency = "USD"
     stage_id: uuid.UUID | None = None  # defaults to the first open stage
     contact_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None
@@ -23,9 +24,9 @@ class DealCreate(BaseModel):
 
 
 class DealUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
+    title: Title | None = None
     value: Money | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: Currency | None = None
     stage_id: uuid.UUID | None = None  # same effect (and events) as PATCH /deals/{id}/stage
     contact_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None
@@ -40,7 +41,7 @@ class DealStageUpdate(BaseModel):
 
 
 class DealFilters(BaseModel):
-    search: str | None = None
+    search: Search | None = None
     stage_id: uuid.UUID | None = None
     contact_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None

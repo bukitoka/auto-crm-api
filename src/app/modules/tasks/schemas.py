@@ -2,16 +2,17 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from app.modules.tasks.models import TaskPriority, TaskStatus
 from app.shared.schemas import ContactRef, DealRef, ORMModel, UserRef, reject_null
 from app.shared.sorting import SortOrder
+from app.shared.validation import Notes, Search, Title
 
 
 class TaskCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    description: str | None = None
+    title: Title
+    description: Notes | None = None
     due_date: date | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
     status: TaskStatus = TaskStatus.TODO
@@ -21,8 +22,8 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = None
+    title: Title | None = None
+    description: Notes | None = None
     due_date: date | None = None
     priority: TaskPriority | None = None
     status: TaskStatus | None = None
@@ -34,7 +35,7 @@ class TaskUpdate(BaseModel):
 
 
 class TaskFilters(BaseModel):
-    search: str | None = None
+    search: Search | None = None
     status: TaskStatus | None = None
     assignee_id: uuid.UUID | None = None
     contact_id: uuid.UUID | None = None

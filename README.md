@@ -65,8 +65,8 @@ activities, and tasks. It runs only on an empty database.
 
 | Login | Password | Role |
 | --- | --- | --- |
-| `superadmin@example.com` | `superadmin12345` | Super admin |
-| `alex@example.com`, `sarah@example.com`, `marco@example.com`, `priya@example.com` | `admin12345` | Admin |
+| `superadmin@example.com` | `Boss-kopi-tangga-47` | Super admin |
+| `alex@example.com`, `sarah@example.com`, `marco@example.com`, `priya@example.com` | `Demo-kopi-tangga-47` | Admin |
 
 To start over, `uv run seed --reset` **wipes the CRM data** before seeding again.
 

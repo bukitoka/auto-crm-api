@@ -15,7 +15,7 @@ async def test_health(client: AsyncClient) -> None:
 
 @pytest.mark.not_set_up
 async def test_setup_creates_the_super_admin_once(client: AsyncClient) -> None:
-    account = {"email": "Owner@Example.com", "password": "password123", "full_name": "Owner"}
+    account = {"email": "Owner@Example.com", "password": "Kopi-tangga-47", "full_name": "Owner"}
     assert (await client.get("/api/v1/auth/setup")).json() == {"needs_setup": True}
 
     created = await client.post("/api/v1/auth/setup", json=account)
@@ -34,7 +34,7 @@ async def test_setup_creates_the_super_admin_once(client: AsyncClient) -> None:
 async def test_public_sign_up_is_closed(client: AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",
-        json={"email": "first@example.com", "password": "password123", "full_name": "First"},
+        json={"email": "first@example.com", "password": "Kopi-tangga-47", "full_name": "First"},
     )
 
     assert response.status_code in (404, 405)
@@ -43,7 +43,7 @@ async def test_public_sign_up_is_closed(client: AsyncClient) -> None:
 async def test_super_admin_creates_admins(
     client: AsyncClient, super_admin_headers: dict[str, str]
 ) -> None:
-    payload = {"email": "New@Example.com", "password": "password123", "full_name": "Nina New"}
+    payload = {"email": "New@Example.com", "password": "Kopi-tangga-47", "full_name": "Nina New"}
 
     created = await client.post(USERS, json=payload, headers=super_admin_headers)
 
@@ -55,7 +55,7 @@ async def test_super_admin_creates_admins(
     )
     assert "hashed_password" not in created.json()
     login = await client.post(
-        "/api/v1/auth/login", json={"email": "new@example.com", "password": "password123"}
+        "/api/v1/auth/login", json={"email": "new@example.com", "password": "Kopi-tangga-47"}
     )
     assert login.status_code == 200
 
@@ -67,7 +67,7 @@ async def test_super_admin_creates_admins(
 async def test_admins_cannot_create_or_manage_accounts(
     client: AsyncClient, admin_headers: dict[str, str], member_headers: dict[str, str]
 ) -> None:
-    payload = {"email": "x@example.com", "password": "password123", "full_name": "X"}
+    payload = {"email": "x@example.com", "password": "Kopi-tangga-47", "full_name": "X"}
     other = (await client.get("/api/v1/auth/me", headers=member_headers)).json()
 
     created = await client.post(USERS, json=payload, headers=admin_headers)

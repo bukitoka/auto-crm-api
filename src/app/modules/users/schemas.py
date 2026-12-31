@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.modules.users.models import UserRole
 from app.shared.schemas import ImageUrl, ORMModel
+from app.shared.validation import FullName, NewPassword, strong_password
 
 
 class UserRead(ORMModel):
@@ -22,27 +23,30 @@ class UserRead(ORMModel):
 
 class AdminCreate(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=200)
+    password: NewPassword
+    full_name: FullName
+
+    @model_validator(mode="after")
+    def password_is_not_personal(self) -> Self:
+        strong_password(self.password, self.email, self.full_name)
+        return self
 
 
 class UserUpdate(BaseModel):
     """What the super admin can change on an admin account. `password` sets a new password."""
 
-    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    full_name: FullName | None = None
     email: EmailStr | None = None
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: NewPassword | None = None
     is_active: bool | None = None
 
 
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    full_name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
-    ]
+    full_name: FullName
 
 
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
