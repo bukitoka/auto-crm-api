@@ -8,7 +8,12 @@ from app.core.database import SessionDep
 from app.core.exceptions import BadRequestError
 from app.core.storage import StorageDep
 from app.modules.auth.dependencies import CurrentUser
-from app.modules.documents.service import DocumentInput, DocumentRead, DocumentService
+from app.modules.documents.service import (
+    DocumentInput,
+    DocumentRead,
+    DocumentService,
+    DocumentText,
+)
 from app.shared.record_links import RecordLinks
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -69,6 +74,12 @@ async def download_document(
             inline_type=item.content_type if preview else None,
         )
     }
+
+
+@router.get("/{document_id}/text", response_model=DocumentText)
+async def scan_document(document_id: uuid.UUID, service: Service):
+    """The text in a file, using OCR for pictures and scanned pages. Nothing is stored."""
+    return await service.scan(document_id)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

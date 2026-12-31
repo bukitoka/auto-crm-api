@@ -22,6 +22,9 @@ from app.shared.record_links import RECORD_MODELS, RecordLinks, validate_link
 from app.shared.schemas import ORMModel
 
 MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
+# A scan is shown to the user, not sent to the AI, so it can be longer than a prompt.
+MAX_SCAN_CHARS = 50_000
+MAX_SCAN_PAGES = 10
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 DOCUMENT_TYPES = {
     ".pdf": "application/pdf",
@@ -70,6 +73,11 @@ class DocumentRead(ORMModel, DocumentInput):
             deal_id=document.deal_id,
             created_at=document.created_at.isoformat(),
         )
+
+
+class DocumentText(ORMModel):
+    text: str
+    truncated: bool
 
 
 class DocumentService:
@@ -156,7 +164,16 @@ class DocumentService:
         await self.session.commit()
         await self.storage.delete(key)
 
-    async def read_text(self, document_id: uuid.UUID) -> str:
+    async def read_text(self, document_id: uuid.UUID, **limits: int) -> str:
         item = await self.get(document_id)
         content = await self.storage.read(item.object_key, MAX_DOCUMENT_BYTES)
-        return await asyncio.to_thread(extract_text, item.filename, item.content_type, content)
+        return await asyncio.to_thread(
+            extract_text, item.filename, item.content_type, content, **limits
+        )
+
+    async def scan(self, document_id: uuid.UUID) -> DocumentText:
+        # One extra character shows whether anything was cut off.
+        text = await self.read_text(
+            document_id, max_chars=MAX_SCAN_CHARS + 1, max_pages=MAX_SCAN_PAGES
+        )
+        return DocumentText(text=text[:MAX_SCAN_CHARS], truncated=len(text) > MAX_SCAN_CHARS)

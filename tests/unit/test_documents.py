@@ -4,6 +4,7 @@ import docx
 import pytest
 from fastapi import UploadFile
 from PIL import Image, ImageDraw, ImageFont
+from pypdf import PdfWriter
 
 from app.core.exceptions import BadRequestError, PayloadTooLargeError
 from app.modules.ai import documents
@@ -63,6 +64,22 @@ def test_scanned_pdf_falls_back_to_ocr() -> None:
     Image.open(io.BytesIO(text_image(["Scanned Person"]))).save(scan, format="PDF")
 
     assert "Scanned Person" in extract_text("scan.pdf", "application/pdf", scan.getvalue())
+
+
+def test_pdf_with_typed_and_scanned_pages_reads_both() -> None:
+    scan = io.BytesIO()
+    Image.open(io.BytesIO(text_image(["Scanned Person"]))).save(scan, format="PDF")
+    writer = PdfWriter()
+    writer.append(io.BytesIO(text_pdf("Typed Page")))
+    writer.append(scan)
+    mixed = io.BytesIO()
+    writer.write(mixed)
+
+    text = extract_text("mixed.pdf", "application/pdf", mixed.getvalue())
+
+    assert "Typed Page" in text
+    assert "Scanned Person" in text
+    assert "Scanned" not in extract_text("mixed.pdf", "", mixed.getvalue(), max_pages=1)
 
 
 def test_docx_paragraphs_and_tables() -> None:

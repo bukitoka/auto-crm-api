@@ -15,7 +15,7 @@ from pathlib import PurePath
 import docx
 from fastapi import UploadFile
 from PIL import Image, UnidentifiedImageError
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
 from pypdf.errors import PdfReadError
 from rapidocr import RapidOCR
 
@@ -53,15 +53,18 @@ def _from_image(data: bytes) -> str:
         raise BadRequestError("The image could not be read") from exc
 
 
-def _from_pdf(data: bytes) -> str:
+def _page_text(page: PageObject) -> str:
+    """A page's text layer, or for a scanned page the text read from its pictures."""
+    if text := (page.extract_text() or "").strip():
+        return text
+    pictures = (picture.image for picture in page.images)
+    return "\n".join(ocr_image(image) for image in pictures if isinstance(image, Image.Image))
+
+
+def _from_pdf(data: bytes, max_pages: int) -> str:
     try:
-        pages = PdfReader(io.BytesIO(data)).pages[:MAX_PDF_PAGES]
-        text = "\n".join(page.extract_text() or "" for page in pages).strip()
-        if text:
-            return text
-        # A scanned PDF has no text layer: read the pictures on its pages instead.
-        pictures = [picture.image for page in pages for picture in page.images]
-        return "\n".join(ocr_image(image) for image in pictures if isinstance(image, Image.Image))
+        pages = PdfReader(io.BytesIO(data)).pages[:max_pages]
+        return "\n".join(filter(None, map(_page_text, pages)))
     except (PdfReadError, OSError, ValueError) as exc:
         raise BadRequestError("The PDF could not be read") from exc
 
@@ -85,13 +88,20 @@ def _from_email(data: bytes) -> str:
     return "\n".join([*headers, "", content])
 
 
-def extract_text(filename: str, content_type: str, data: bytes) -> str:
-    """Plain text from a file, cut to MAX_TEXT_CHARS. Raises BadRequestError when there is none."""
+def extract_text(
+    filename: str,
+    content_type: str,
+    data: bytes,
+    *,
+    max_chars: int = MAX_TEXT_CHARS,
+    max_pages: int = MAX_PDF_PAGES,
+) -> str:
+    """Plain text from a file, cut to `max_chars`. Raises BadRequestError when there is none."""
     extension = PurePath(filename).suffix.lower()
     if content_type.startswith("image/") or extension in IMAGE_EXTENSIONS:
         text = _from_image(data)
     elif content_type == "application/pdf" or extension == ".pdf":
-        text = _from_pdf(data)
+        text = _from_pdf(data, max_pages)
     elif extension == ".docx":
         text = _from_docx(data)
     elif content_type == "message/rfc822" or extension == ".eml":
@@ -104,7 +114,7 @@ def extract_text(filename: str, content_type: str, data: bytes) -> str:
     text = text.strip()
     if not text:
         raise BadRequestError("No text was found in this file")
-    return text[:MAX_TEXT_CHARS]
+    return text[:max_chars]
 
 
 async def read_upload_text(upload: UploadFile) -> str:

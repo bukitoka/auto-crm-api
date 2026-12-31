@@ -111,6 +111,9 @@ async def test_private_document_and_contact_merge(
         path, json={"notes": "Updated", "contact_id": keep}, headers=admin_headers
     )
     assert updated.json()["notes"] == "Updated"
+    scanned = await client.get(f"{path}/text", headers=admin_headers)
+    assert scanned.json() == {"text": "Renewal terms", "truncated": False}
+    assert (await client.get(f"{path}/text", headers=member_headers)).status_code == 404
     assert (await client.delete(path, headers=admin_headers)).status_code == 204
     assert not storage.files
 
