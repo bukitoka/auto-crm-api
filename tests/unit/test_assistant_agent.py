@@ -40,10 +40,10 @@ async def test_unexpected_tool_failure_propagates(
     "content",
     [None, "", "  \n", '{"reply": ""}', '{"reply": "  "}', "{}", '```json\n{"reply": ""}\n```'],
 )
-async def test_a_blank_model_answer_is_replaced_with_a_refusal_notice(
+async def test_an_answer_that_stays_blank_is_replaced_with_a_notice(
     session: AsyncMock, content: str | None
 ) -> None:
-    """A model that declines can answer with nothing; the user must still see a reply."""
+    """The user must still see a reply."""
     ai = AsyncMock(spec=AIClient)
     ai.chat.return_value = ChatCompletionMessage(role="assistant", content=content)
 
@@ -52,6 +52,7 @@ async def test_a_blank_model_answer_is_replaced_with_a_refusal_notice(
     )
 
     assert result.reply == NO_REPLY
+    assert [call.kwargs["json_reply"] for call in ai.chat.call_args_list] == [True, False]
 
 
 async def test_the_model_refusal_text_is_shown(session: AsyncMock) -> None:
@@ -65,3 +66,36 @@ async def test_the_model_refusal_text_is_shown(session: AsyncMock) -> None:
     )
 
     assert result.reply == "I can't help with that."
+
+
+async def test_a_blank_json_answer_is_retried_as_plain_text(session: AsyncMock) -> None:
+    ai = AsyncMock(spec=AIClient)
+    ai.chat.side_effect = [
+        ChatCompletionMessage(role="assistant", content="    \n  "),
+        ChatCompletionMessage(role="assistant", content="You have 3 open deals."),
+    ]
+
+    result = await AssistantAgent(session, ai, FakeMailer()).reply(
+        [{"role": "user", "content": "how many open deals?"}], user=make_user(), context=None
+    )
+
+    assert result.reply == "You have 3 open deals."
+
+
+async def test_earlier_answers_are_sent_back_as_json(session: AsyncMock) -> None:
+    ai = AsyncMock(spec=AIClient)
+    ai.chat.return_value = ChatCompletionMessage(role="assistant", content='{"reply": "Sure."}')
+    history = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "Hi! How can I help?"},
+        {"role": "user", "content": "thanks"},
+    ]
+
+    await AssistantAgent(session, ai, FakeMailer()).reply(history, user=make_user(), context=None)
+
+    sent = ai.chat.call_args.kwargs["messages"][1:]
+    assert [message["content"] for message in sent] == [
+        "hi",
+        '{"reply": "Hi! How can I help?"}',
+        "thanks",
+    ]

@@ -23,11 +23,8 @@ from app.shared.utils import today_utc
 
 # Model round-trips per user message; each may call several tools.
 MAX_STEPS = 8
-# Shown when the model answers with nothing, which is how it sometimes declines a request.
-NO_REPLY = (
-    "I couldn't answer that. The AI may have declined the request. "
-    "Try asking something else about your CRM."
-)
+# Shown when the model still answers with nothing after a second try.
+NO_REPLY = "I didn't get an answer from the AI. Please try again, or word it differently."
 
 
 class ReplyContent(BaseModel):
@@ -51,14 +48,15 @@ class AssistantAgent:
         ctx = ToolContext(self.session, user, self.ai, self.mailer)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _system_prompt(user, context)},
-            *history,
+            *map(_as_sent_reply, history),
         ]
 
         draft_only = context is not None and context.type == "meeting"
         specs = tool_specs_for(user, read_only=draft_only)
         allowed_names = {spec["function"]["name"] for spec in specs}
+        json_reply = True
         for _ in range(MAX_STEPS):
-            reply = await self.ai.chat(messages=messages, tools=specs, json_reply=True)
+            reply = await self.ai.chat(messages=messages, tools=specs, json_reply=json_reply)
             if not reply.tool_calls:
                 content = (reply.content or "").strip()
                 fenced = re.fullmatch(
@@ -69,6 +67,10 @@ class AssistantAgent:
                 except ValidationError:
                     metadata = ReplyContent(reply=content)
                 text = metadata.reply.strip() or (reply.refusal or "").strip()
+                if not text and json_reply:
+                    # DeepSeek's JSON mode sometimes returns only spaces; ask once more without it.
+                    json_reply = False
+                    continue
                 if not text:
                     # "Done." is only true if a tool actually did or showed something.
                     text = "Done." if ctx.actions or ctx.blocks else NO_REPLY
@@ -115,6 +117,14 @@ class AssistantAgent:
             await self.session.rollback()
             await self.session.refresh(ctx.user)
             return {"error": exc.message}
+
+
+def _as_sent_reply(message: dict[str, Any]) -> dict[str, Any]:
+    """Saved answers are plain text. Send them back in the JSON shape the prompt asks for:
+    in JSON mode, DeepSeek answers a history of plain-text replies with only spaces."""
+    if message["role"] != "assistant":
+        return message
+    return {**message, "content": _to_json({"reply": message["content"]})}
 
 
 def _system_prompt(user: User, context: PageContext | None) -> str:
