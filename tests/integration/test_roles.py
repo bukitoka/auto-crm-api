@@ -160,7 +160,7 @@ async def test_dashboard_is_scoped_to_the_viewer(
     # The charts are scoped the same way.
     async def new_deals(headers: dict[str, str]) -> int:
         summary = (await client.get(f"{API}/dashboard/summary", headers=headers)).json()
-        return summary["monthly_trends"][-1]["new_deals"]
+        return summary["trends"][-1]["new_deals"]
 
     assert await new_deals(admin_headers) == 1
     assert await new_deals(super_admin_headers) == 2

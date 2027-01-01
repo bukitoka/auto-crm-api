@@ -187,3 +187,20 @@ async def test_notify_needs_the_api_key(
     as_admin = await client.post("/api/v1/emails/notify", json=body, headers=admin_headers)
     assert as_admin.status_code == 401
     assert mailer.outbox == []
+
+
+async def test_email_templates_are_private_to_their_owner(
+    client: AsyncClient, admin_headers: dict[str, str], member_headers: dict[str, str]
+) -> None:
+    url = "/api/v1/emails/templates"
+    body = {"name": "Intro", "subject": "Hello {first_name}", "body": "Hi {first_name}"}
+    created = await client.post(url, json=body, headers=admin_headers)
+    assert created.status_code == 201, created.text
+    one = f"{url}/{created.json()['id']}"
+
+    assert (await client.get(url, headers=member_headers)).json() == []
+    assert (await client.put(one, json=body, headers=member_headers)).status_code == 404
+    renamed = await client.put(one, json={**body, "name": "Welcome"}, headers=admin_headers)
+    assert renamed.json()["name"] == "Welcome"
+    assert (await client.delete(one, headers=admin_headers)).status_code == 204
+    assert (await client.get(url, headers=admin_headers)).json() == []

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
@@ -17,6 +18,7 @@ class UserRead(ORMModel):
     is_active: bool
     is_super_admin: bool
     avatar_url: ImageUrl = Field(default=None, validation_alias="avatar_key")
+    monthly_target: float | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -39,6 +41,9 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     password: NewPassword | None = None
     is_active: bool | None = None
+    monthly_target: Decimal | None = Field(  # 0 removes the target
+        default=None, ge=0, max_digits=14, decimal_places=2
+    )
 
 
 class ProfileUpdate(BaseModel):

@@ -7,7 +7,7 @@ import pytest
 from app.core.events import Event
 from app.core.exceptions import ConflictError, NotFoundError
 from app.modules.deals import service as deal_service_module
-from app.modules.deals.schemas import DealCreate, DealFilters, DealUpdate
+from app.modules.deals.schemas import DealCreate, DealFilters, DealStageUpdate, DealUpdate
 from app.modules.deals.service import DealService
 from app.shared.pagination import PageParams
 from tests.unit.conftest import event_names, make_deal, make_stage, make_user, mock_repos
@@ -121,7 +121,7 @@ async def test_moving_to_won_sets_closed_at_and_emits_events(
     deal = make_deal(stage=QUALIFICATION)
     _reload_with_stage(service, deal)
 
-    result = await service.change_stage(deal.id, WON.id)
+    result = await service.change_stage(deal.id, DealStageUpdate(stage_id=WON.id))
 
     assert result.stage_id == WON.id
     assert result.closed_at == CLOSED_AT
@@ -143,7 +143,7 @@ async def test_moving_to_lost_emits_deal_lost(
     deal = make_deal(stage=PROPOSAL)
     _reload_with_stage(service, deal)
 
-    await service.change_stage(deal.id, LOST.id)
+    await service.change_stage(deal.id, DealStageUpdate(stage_id=LOST.id))
 
     assert deal.closed_at == CLOSED_AT
     assert event_names(published_events) == [Event.DEAL_STAGE_CHANGED, Event.DEAL_LOST]
@@ -155,7 +155,7 @@ async def test_reopening_a_won_deal_clears_closed_at(
     deal = make_deal(stage=WON, closed_at=CLOSED_AT)
     _reload_with_stage(service, deal)
 
-    await service.change_stage(deal.id, PROPOSAL.id)
+    await service.change_stage(deal.id, DealStageUpdate(stage_id=PROPOSAL.id))
 
     assert deal.closed_at is None
     assert event_names(published_events) == [Event.DEAL_STAGE_CHANGED]
@@ -168,7 +168,7 @@ async def test_moving_to_the_same_stage_emits_nothing(
     deal = make_deal(stage=PROPOSAL)
     _reload_with_stage(service, deal)
 
-    await service.change_stage(deal.id, PROPOSAL.id)
+    await service.change_stage(deal.id, DealStageUpdate(stage_id=PROPOSAL.id))
 
     assert published_events == []
     service.pipeline.get_stage.assert_not_awaited()
@@ -179,7 +179,7 @@ async def test_moving_to_unknown_stage_is_not_found(service: DealService) -> Non
     _reload_with_stage(service, deal)
 
     with pytest.raises(NotFoundError, match="Pipeline stage not found"):
-        await service.change_stage(deal.id, make_stage("Ghost").id)
+        await service.change_stage(deal.id, DealStageUpdate(stage_id=make_stage("Ghost").id))
     service.session.commit.assert_not_awaited()
 
 

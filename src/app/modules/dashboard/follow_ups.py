@@ -53,7 +53,9 @@ async def list_follow_ups(session: AsyncSession) -> list[FollowUp]:
         select(Activity.id)
         .where(
             Activity.contact_id == Contact.id,
-            Activity.type.in_([ActivityType.CALL, ActivityType.EMAIL, ActivityType.MEETING]),
+            Activity.type.in_(
+                [ActivityType.CALL, ActivityType.EMAIL, ActivityType.MEETING, ActivityType.WHATSAPP]
+            ),
         )
         .exists()
     )

@@ -15,6 +15,7 @@ from app.core.database import SessionDep
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.rate_limit import ai_limiter, email_limiter
 from app.core.security import is_valid_api_key
+from app.modules.ai.limits import use_daily_ai_request
 from app.modules.auth.service import AuthService
 from app.modules.users.models import User
 
@@ -50,8 +51,9 @@ async def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-async def limit_ai(user: CurrentUser) -> None:
+async def limit_ai(user: CurrentUser, session: SessionDep) -> None:
     ai_limiter.check(str(user.id))
+    await use_daily_ai_request(session, user.id)
     ai_limiter.record(str(user.id))
 
 

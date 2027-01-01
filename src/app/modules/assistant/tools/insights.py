@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.modules.activities.models import ActivityType
 from app.modules.ai.schemas import EmailDraftRequest, SummarizeRequest
 from app.modules.assistant.blocks import ChartBlock, MetricsBlock, TableBlock
 from app.modules.assistant.schemas import AssistantAction
@@ -21,6 +22,7 @@ from app.modules.assistant.tools.results import (
 from app.modules.dashboard.repository import TrendMetric
 from app.modules.emails.schemas import EmailSendRequest
 from app.modules.tasks.schemas import TaskFilters
+from app.shared.utils import today_utc
 
 
 class MonthlyTrendParams(BaseModel):
@@ -57,16 +59,17 @@ async def show_table(ctx: ToolContext, params: TableBlock) -> dict[str, Any]:
 
 
 async def get_dashboard_summary(ctx: ToolContext, _: NoParams) -> dict[str, Any]:
-    summary = await ctx.dashboard.summary(ctx.user)
+    summary = await ctx.dashboard.summary(ctx.user, today_utc().replace(day=1))
+    win_rate, average_deal, activities = await ctx.dashboard.rolling_figures()
     overdue = await ctx.tasks.list_page(TaskFilters(overdue=True), _page())
     return {
         "open_pipeline_value": summary.open_pipeline_value,
-        "won_this_month_value": summary.won_this_month_value,
-        "deals_won_this_month": summary.deals_won_this_month,
-        "deals_lost_this_month": summary.deals_lost_this_month,
-        "win_rate_last_90_days": summary.win_rate,
-        "average_won_deal_size_last_90_days": summary.average_deal_size,
-        "new_leads_this_month": summary.new_leads_this_month,
+        "won_this_month_value": summary.won_value,
+        "deals_won_this_month": summary.deals_won,
+        "deals_lost_this_month": summary.deals_lost,
+        "win_rate_last_90_days": win_rate,
+        "average_won_deal_size_last_90_days": average_deal,
+        "new_leads_this_month": summary.new_leads,
         "overdue_tasks": summary.overdue_tasks,
         "overdue_task_list": [_task_view(task) for task in overdue.items],
         "tasks_due_today": summary.tasks_due_today,
@@ -78,15 +81,13 @@ async def get_dashboard_summary(ctx: ToolContext, _: NoParams) -> dict[str, Any]
         "contacts_by_status": {
             status.status: status.count for status in summary.contacts_by_status
         },
-        "activities_last_30_days": {
-            activity.type: activity.count for activity in summary.activities_last_30_days
-        },
+        "activities_last_30_days": {type_: activities.get(type_, 0) for type_ in ActivityType},
         "deals_closing_next_30_days": [_deal_view(deal) for deal in summary.deals_closing_soon],
         "team": [
             {
                 "name": member.user.full_name,
                 "open_deals_value": member.open_deals_value,
-                "won_this_month_value": member.won_this_month_value,
+                "won_this_month_value": member.won_value,
                 "open_tasks": member.open_tasks,
             }
             for member in summary.team

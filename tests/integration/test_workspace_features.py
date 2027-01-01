@@ -5,10 +5,17 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select, text
 
+from app.core.config import settings
+from app.core.database import SessionFactory, engine
+from app.core.email import Mail
 from app.core.events import Event
+from app.modules.dashboard import reminders
 from app.modules.webhooks import delivery
 from app.modules.workspace_sync import router as sync
+from app.modules.workspace_sync import scheduled
+from app.modules.workspace_sync.models import SyncConnection
 from app.modules.workspace_sync.providers import ExternalEvent, ExternalMail
 from app.shared.utils import today_utc, utc_now
 from tests.fakes import FakeStorage
@@ -210,6 +217,36 @@ async def test_webhook_history_and_retry(
     assert (await client.post(retry, headers=super_admin_headers)).status_code == 409
 
 
+async def test_failed_webhooks_are_retried_automatically(
+    client: AsyncClient,
+    super_admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await client.post(
+        f"{API}/webhooks",
+        json={"event": "deal.won", "target_url": "https://n8n.example.com/sales"},
+        headers=super_admin_headers,
+    )
+    statuses = [502, 200]
+    real_client = httpx.AsyncClient
+
+    def transport(**kwargs: Any) -> httpx.AsyncClient:
+        handler = httpx.MockTransport(lambda _: httpx.Response(statuses.pop(0)))
+        return real_client(transport=handler, **kwargs)
+
+    monkeypatch.setattr(delivery.httpx, "AsyncClient", transport)
+    await delivery.deliver_event(Event.DEAL_WON, {"id": "deal-1"})
+    assert await delivery.retry_due_deliveries() == 0  # not due for a minute
+
+    async with engine.begin() as connection:
+        await connection.execute(text("UPDATE webhook_deliveries SET next_attempt_at = now()"))
+    assert await delivery.retry_due_deliveries() == 1
+
+    history = await client.get(f"{API}/webhooks/deliveries", headers=super_admin_headers)
+    row = history.json()[0]
+    assert row["delivered"] and row["attempts"] == 2 and row["next_attempt_at"] is None
+
+
 async def test_provider_import_dedupes_and_links_to_owned_contacts(
     client: AsyncClient,
     admin_headers: dict[str, str],
@@ -230,13 +267,13 @@ async def test_provider_import_dedupes_and_links_to_owned_contacts(
     )
     mail = ExternalMail("reply", "jane@example.com", "Re: Renewal", utc_now())
 
-    async def exchange(*_: object) -> str:
-        return "temporary-provider-token"
+    async def exchange(*_: object) -> Tokens:
+        return Tokens("temporary-provider-token", "standing-token")
 
     async def account(*_: object):
         return "acct", [meeting], [mail]
 
-    from app.modules.workspace_sync.providers import Provider
+    from app.modules.workspace_sync.providers import Provider, Tokens
 
     monkeypatch.setattr(Provider, "exchange", exchange)
     monkeypatch.setattr(sync, "fetch_account", account)
@@ -264,3 +301,93 @@ async def test_provider_import_dedupes_and_links_to_owned_contacts(
         await client.get(f"{API}/activities", params={"contact_id": contact}, headers=admin_headers)
     ).json()
     assert activity["items"][0]["subject"] == "Re: Renewal"
+
+    # Nothing is kept unless the admin asked to keep syncing.
+    connections = f"{API}/workspace-sync/connections"
+    assert (await client.get(connections, headers=admin_headers)).json() == []
+    options = (await client.post(f"{base}/start?keep=true", headers=admin_headers)).json()
+    query = parse_qs(urlparse(options["url"]).query)
+    assert query["access_type"] == ["offline"]
+    payload = {"state": query["state"][0], "code": "temporary-code"}
+    await client.post(f"{base}/complete", json=payload, headers=admin_headers)
+    async with SessionFactory() as session:
+        stored = (await session.scalars(select(SyncConnection))).one()
+        assert "standing-token" not in stored.refresh_token
+        stored.last_synced_at = None
+        await session.commit()
+
+    async def refresh(_: object, __: object, token: str) -> Tokens:
+        assert token == "standing-token"
+        return Tokens("next-access-token")
+
+    monkeypatch.setattr(Provider, "refresh", refresh)
+    monkeypatch.setattr(scheduled, "fetch_account", account)
+    assert await scheduled.sync_due_connections() == 1
+    assert await scheduled.sync_due_connections() == 0  # not due again yet
+    listed = (await client.get(connections, headers=admin_headers)).json()
+    assert [(c["provider"], c["failed"]) for c in listed] == [("google", False)]
+    gone = await client.delete(f"{connections}/google", headers=admin_headers)
+    assert gone.status_code == 204
+    assert (await client.get(connections, headers=admin_headers)).json() == []
+
+
+async def test_daily_reminder_goes_once_to_admins_with_follow_ups(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    member_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await client.post(
+        f"{API}/tasks",
+        json={"title": "Call Jo", "due_date": "2020-01-01"},
+        headers=admin_headers,
+    )
+    sent: list[Mail] = []
+
+    class Outbox:
+        async def send(self, mail: Mail) -> None:
+            sent.append(mail)
+
+    monkeypatch.setattr(reminders, "get_mailer", Outbox)
+    assert await reminders.send_due_reminders() == 0  # switched off
+
+    monkeypatch.setattr(settings, "daily_reminders", True)
+    monkeypatch.setattr(settings, "reminder_hour_utc", 0)
+    assert await reminders.send_due_reminders() == 1
+    assert "Call Jo" in sent[0].text and "follow-ups" in sent[0].subject
+    assert await reminders.send_due_reminders() == 0
+
+
+async def test_custom_fields_are_validated_and_private(
+    client: AsyncClient,
+    super_admin_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    member_headers: dict[str, str],
+) -> None:
+    async def field(**body: Any) -> str:
+        response = await client.post(
+            f"{API}/custom-fields",
+            json={"entity": "contact", **body},
+            headers=super_admin_headers,
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    size = await field(label="Team size", type="number")
+    plan = await field(label="Plan", type="select", options=["Basic", "Pro"])
+    contact = (
+        await client.post(f"{API}/contacts", json={"first_name": "Jo"}, headers=admin_headers)
+    ).json()
+    url = f"{API}/custom-fields/values/contact/{contact['id']}"
+
+    async def put(values: dict[str, str], headers: dict[str, str] = admin_headers):
+        return await client.put(url, json={"values": values}, headers=headers)
+
+    assert (await put({size: "12", plan: "Pro"})).json()["values"] == {size: "12", plan: "Pro"}
+    assert (await put({size: "many"})).status_code == 400
+    assert (await put({plan: "Gold"})).status_code == 400
+    assert (await put({size: ""})).json()["values"] == {plan: "Pro"}
+    assert (await put({plan: "Basic"}, member_headers)).status_code == 404
+
+    await client.delete(f"{API}/custom-fields/{plan}", headers=super_admin_headers)
+    assert (await client.get(url, headers=admin_headers)).json()["values"] == {}

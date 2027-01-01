@@ -9,6 +9,7 @@ from app.core.security import (
     decode_access_token,
     hash_password,
     password_matches_fingerprint,
+    token_signed_in_at,
     verify_password,
 )
 from app.modules.auth.schemas import (
@@ -66,6 +67,15 @@ class AuthService:
         ):
             raise AuthenticationError("Invalid or expired token")
         return user
+
+    async def refresh(self, token: str) -> TokenResponse:
+        """A fresh token for a still-valid one, keeping its original sign-in time."""
+        user = await self.user_from_token(token)
+        return TokenResponse(
+            access_token=create_access_token(
+                user.id, user.hashed_password, signed_in_at=token_signed_in_at(token)
+            )
+        )
 
     async def service_account(self) -> User:
         return await self.users.get_or_create_service_account()

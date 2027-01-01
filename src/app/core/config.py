@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "change-me"
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = 60 * 24
+    sentry_dsn: str = ""  # set to report unhandled errors to Sentry (or a compatible service)
+    chats_per_10_minutes: int = 10  # new live chats from one visitor address; 0 turns it off
+    chat_messages_per_minute: int = 20  # per conversation
+    business_name: str = "Auto CRM"  # the seller shown on quotes and invoices
+    business_details: str = ""  # address, tax number, bank account: printed under the name
+    daily_reminders: bool = False  # email each admin their follow-ups once a day
+    reminder_hour_utc: int = Field(default=1, ge=0, le=23)
+    session_max_days: int = 14  # how long renewing can keep one sign-in alive
 
     # Service key for automations (n8n). Empty disables API-key auth.
     automation_api_key: str = ""
@@ -60,6 +68,7 @@ class Settings(BaseSettings):
     login_failures_per_account: int = 10  # per 15 minutes
     # Per signed-in user, for requests that cost money or send mail. 0 turns a limit off.
     ai_requests_per_minute: int = 30
+    ai_requests_per_day: int = 10  # any 24 hours, stored in the database
     emails_per_minute: int = 30
 
     # Shared with the web app (its API_PROXY_SECRET). With it, limits count the visitor's

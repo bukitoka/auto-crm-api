@@ -2,7 +2,23 @@ import uuid
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.shared.schemas import ORMModel
 from app.shared.validation import RequiredBody, SafeLine, Title
+
+
+class TemplateWrite(BaseModel):
+    """`{first_name}` and `{name}` are replaced with the recipient's when it is used."""
+
+    name: Title
+    subject: Title
+    body: RequiredBody
+
+
+class TemplateRead(ORMModel):
+    id: uuid.UUID
+    name: str
+    subject: str
+    body: str
 
 
 class EmailSendRequest(BaseModel):

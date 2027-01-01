@@ -1,6 +1,7 @@
 import uuid
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.modules.users.models import User
@@ -9,6 +10,10 @@ from app.shared.models import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 class Company(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "companies"
+
+    custom: Mapped[dict[str, str]] = mapped_column(  # values of the custom fields, by field id
+        JSONB, default=dict, server_default=text("'{}'")
+    )
 
     name: Mapped[str] = mapped_column(String(200), index=True)
     domain: Mapped[str | None] = mapped_column(String(255))

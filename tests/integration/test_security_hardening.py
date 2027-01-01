@@ -2,6 +2,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
+from app.core.rate_limit import ai_limiter
 from app.shared.validation import strong_password
 from tests.integration.conftest import PASSWORD
 
@@ -109,6 +110,25 @@ async def test_ai_requests_are_limited_per_user(
 
     assert first.status_code != 429
     assert second.status_code == 429
+
+
+async def test_ai_requests_are_limited_per_day(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    member_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ai_requests_per_day", 2)
+    body = {"contact_id": "01900000-0000-7000-8000-000000000000"}
+
+    async def call(headers: dict[str, str]) -> int:
+        return (await client.post("/api/v1/ai/summarize", json=body, headers=headers)).status_code
+
+    assert await call(admin_headers) != 429
+    assert await call(admin_headers) != 429
+    ai_limiter.reset()  # what a restart forgets must not matter
+    assert await call(admin_headers) == 429
+    assert await call(member_headers) != 429
 
 
 async def test_oversized_requests_are_refused(

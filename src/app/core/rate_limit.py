@@ -83,7 +83,11 @@ setup_limiter = RateLimiter("setup", lambda: settings.login_attempts_per_minute,
 account_limiter = RateLimiter("account", lambda: settings.login_failures_per_account, 15 * 60)
 ai_limiter = RateLimiter("ai", lambda: settings.ai_requests_per_minute, 60)
 email_limiter = RateLimiter("email", lambda: settings.emails_per_minute, 60)
+chat_start_limiter = RateLimiter("chat start", lambda: settings.chats_per_10_minutes, 10 * 60)
+chat_message_limiter = RateLimiter("chat", lambda: settings.chat_messages_per_minute, 60)
 LIMITERS = (
+    chat_start_limiter,
+    chat_message_limiter,
     login_limiter,
     setup_limiter,
     account_limiter,

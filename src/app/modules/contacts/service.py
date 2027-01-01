@@ -12,6 +12,7 @@ from app.modules.companies.repository import CompanyRepository
 from app.modules.contacts.models import Contact
 from app.modules.contacts.repository import ContactRepository
 from app.modules.contacts.schemas import (
+    ContactBulk,
     ContactCreate,
     ContactFilters,
     ContactRead,
@@ -19,6 +20,7 @@ from app.modules.contacts.schemas import (
 )
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
+from app.shared.bulk import BulkResult, for_each
 from app.shared.csv_files import ImportResult, to_csv, validation_message
 from app.shared.images import replace_image
 from app.shared.pagination import Page, PageParams
@@ -116,6 +118,19 @@ class ContactService:
         await self.session.commit()
         if contact.avatar_key:
             await self.storage.delete(contact.avatar_key)
+
+    async def bulk(self, data: ContactBulk) -> BulkResult:
+        async def change(contact_id: uuid.UUID) -> None:
+            if data.action == "delete":
+                await self.delete(contact_id)
+            elif data.action == "set_status":
+                await self.update(contact_id, ContactUpdate(status=data.status))
+            else:
+                tags = (await self.get(contact_id)).tags
+                if data.tag not in tags:
+                    await self.update(contact_id, ContactUpdate(tags=[*tags, data.tag]))
+
+        return await for_each(data.ids, change)
 
     async def set_avatar(self, contact_id: uuid.UUID, image: bytes) -> Contact:
         """Store a new photo (already converted by `read_image`) for the contact."""

@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -12,7 +13,7 @@ from app.modules.dashboard.service import RECENT_LIMIT, DashboardService
 from app.modules.integrations.schemas import LeadIntake
 from app.modules.integrations.service import IntegrationService
 from app.modules.pipeline.service import PipelineService
-from app.shared.utils import today_utc
+from app.shared.utils import today_utc, utc_now
 from tests.unit.conftest import (
     make_activity,
     make_company,
@@ -120,23 +121,34 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
     mock_repos(service, "repo", "activities", "tasks")
     service.repo.open_pipeline_value.return_value = Decimal("1500.50")
     service.repo.closed_deals_since.side_effect = [
-        SimpleNamespace(won_count=1, lost_count=2, won_value=Decimal("40")),  # this month
-        SimpleNamespace(won_count=3, lost_count=1, won_value=Decimal("300")),  # last 90 days
+        SimpleNamespace(won_count=3, lost_count=1, won_value=Decimal("300")),  # the period
+        SimpleNamespace(won_count=2, lost_count=0, won_value=Decimal("50")),  # the one before
     ]
-    service.repo.contacts_created_since.return_value = 3
+    service.repo.contacts_created_since.side_effect = [3, 7]
     service.repo.pipeline_by_stage.return_value = [
         SimpleNamespace(
-            stage_id=stage.id, stage_name="Proposal", deal_count=2, total_value=Decimal("99.5")
+            stage_id=stage.id,
+            stage_name="Proposal",
+            pipeline_name="Sales",
+            deal_count=2,
+            total_value=Decimal("99.5"),
         )
     ]
     service.repo.contacts_by_status.return_value = {"lead": 5}
-    service.repo.activities_by_type_since.return_value = {"call": 2}
+    service.repo.activities_by_type_since.side_effect = [
+        {"call": 2},  # the period
+        {"email": 5},  # the one before
+    ]
     service.repo.open_tasks_due_between.side_effect = [1, 4]
     service.repo.overdue_tasks.return_value = [make_task(title="Late")]
     service.repo.open_deals_closing_between.return_value = [make_deal(title="Soon")]
     service.repo.leaderboard.return_value = [
         SimpleNamespace(
-            User=user, open_deals_value=Decimal(10), won_this_month_value=Decimal(0), open_tasks=2
+            User=user,
+            open_deals_value=Decimal(10),
+            period_won_value=Decimal(0),
+            previous_won_value=Decimal(8),
+            open_tasks=2,
         )
     ]
     service.activities.list_recent.return_value = [make_activity()]
@@ -144,7 +156,8 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
     service.tasks.count_overdue.return_value = 4
 
     month = f"{today_utc():%Y-%m}"
-    service.repo.monthly_totals.return_value = {month: 2.0}
+    yesterday = today_utc() - timedelta(days=1)
+    service.repo.daily_totals.return_value = {yesterday: 2.0}
     service.repo.forecast_by_month.return_value = {month: (1, 250.0)}
     service.repo.activities_per_day_since.return_value = {today_utc(): 3}
     service.repo.open_tasks_by_priority.return_value = {"high": 2}
@@ -152,11 +165,11 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
     summary = await service.summary(user)
 
     assert summary.open_pipeline_value == 1500.5
-    assert summary.won_this_month_value == 40.0
-    assert (summary.deals_won_this_month, summary.deals_lost_this_month) == (1, 2)
+    assert summary.won_value == 300.0
+    assert (summary.deals_won, summary.deals_lost) == (3, 1)
     assert summary.win_rate == 0.75
     assert summary.average_deal_size == 100.0
-    assert summary.new_leads_this_month == 3
+    assert summary.new_leads == 3
     assert summary.overdue_tasks == 4
     assert (summary.tasks_due_today, summary.tasks_due_this_week) == (1, 4)
     assert summary.pipeline_by_stage[0].model_dump() == {
@@ -171,16 +184,21 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
         ("customer", 0),
         ("churned", 0),
     ]
-    assert {str(a.type): a.count for a in summary.activities_last_30_days}["call"] == 2
+    assert {str(a.type): a.count for a in summary.activities_by_type}["call"] == 2
     assert [task.title for task in summary.overdue_task_list] == ["Late"]
     assert [deal.title for deal in summary.deals_closing_soon] == ["Soon"]
     assert summary.team[0].user.id == user.id
     assert summary.team[0].open_tasks == 2
     assert [task.title for task in summary.my_tasks] == ["Mine"]
     assert len(summary.recent_activities) == 1
-    assert len(summary.monthly_trends) == 6
-    assert summary.monthly_trends[-1].model_dump() == {
-        "month": month,
+    # The last 30 days by default, one bucket a day.
+    assert summary.period.current.end == today_utc()
+    assert summary.period.current.start == today_utc() - timedelta(days=29)
+    assert summary.period.previous.end == summary.period.current.start - timedelta(days=1)
+    assert (summary.trend_unit, len(summary.trends)) == ("day", 30)
+    assert summary.trends[-2].model_dump() == {
+        "start": yesterday,
+        "end": yesterday,
         "won_value": 2.0,
         "deals_won": 2,
         "deals_lost": 2,
@@ -188,16 +206,30 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
         "new_deals": 2,
     }
     assert [(f.deal_count, f.total_value) for f in summary.forecast] == [(1, 250.0)] + [(0, 0)] * 5
-    assert len(summary.activity_by_day) == 84
+    assert len(summary.activity_by_day) == 30
     assert (summary.activity_by_day[-1].day, summary.activity_by_day[-1].count) == (today_utc(), 3)
     assert [(p.priority, p.count) for p in summary.open_tasks_by_priority] == [
         ("high", 2),
         ("medium", 0),
         ("low", 0),
     ]
+    previous = summary.previous
+    assert (previous.won_value, previous.deals_won) == (50.0, 2)
+    assert previous.new_leads == 7
+    assert (previous.win_rate, previous.average_deal_size) == (1.0, 25.0)
+    assert {str(a.type): a.count for a in previous.activities_by_type}["email"] == 5
+    assert len(previous.trends) == 30
+    assert previous.trends[-1].end == summary.period.previous.end
+    assert summary.team[0].previous_won_value == 8.0
     service.tasks.list_open_for_assignee.assert_awaited_once_with(user.id, limit=RECENT_LIMIT)
-    month_start = service.repo.closed_deals_since.call_args_list[0].args[0]
-    assert (month_start.day, month_start.hour, month_start.minute) == (1, 0, 0)
+    (since, until), (before_since, before_until) = (
+        call.args for call in service.repo.closed_deals_since.call_args_list
+    )
+    assert (since.hour, since.minute) == (0, 0)
+    assert until - since == timedelta(days=30)
+    # The period ends today, so the earlier one stops at this time of day.
+    assert before_until <= utc_now() - timedelta(days=30)
+    assert since - before_since == timedelta(days=30)
 
 
 async def test_dashboard_rates_are_null_without_closed_deals(session: AsyncMock) -> None:
@@ -217,7 +249,7 @@ async def test_dashboard_rates_are_null_without_closed_deals(session: AsyncMock)
     service.tasks.list_open_for_assignee.return_value = []
     service.tasks.count_overdue.return_value = 0
 
-    service.repo.monthly_totals.return_value = {}
+    service.repo.daily_totals.return_value = {}
     service.repo.forecast_by_month.return_value = {}
     service.repo.activities_per_day_since.return_value = {}
     service.repo.open_tasks_by_priority.return_value = {}

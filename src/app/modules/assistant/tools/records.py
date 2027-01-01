@@ -28,7 +28,8 @@ from app.modules.companies.schemas import (
 )
 from app.modules.contacts.models import ContactStatus
 from app.modules.contacts.schemas import ContactCreate, ContactFilters, ContactUpdate
-from app.modules.deals.schemas import DealCreate, DealFilters, DealUpdate
+from app.modules.deals.models import LostReason
+from app.modules.deals.schemas import DealCreate, DealFilters, DealStageUpdate, DealUpdate
 from app.modules.tasks.schemas import TaskFilters
 
 
@@ -197,12 +198,17 @@ async def create_company(ctx: ToolContext, params: CreateCompanyParams) -> dict[
     return {"created_company": _company_view(company)}
 
 
-async def _stage_id(ctx: ToolContext, name: str) -> uuid.UUID:
+async def _stage_id(ctx: ToolContext, name: str, deal_id: uuid.UUID | None = None) -> uuid.UUID:
     stages = await ctx.pipeline.list_stages()
-    for stage in stages:
-        if stage.name.lower() == name.strip().lower():
-            return stage.id
-    raise NotFoundError(f"Unknown stage. Use one of: {', '.join(s.name for s in stages)}")
+    matches = [s for s in stages if s.name.lower() == name.strip().lower()]
+    if not matches:
+        names = dict.fromkeys(s.name for s in stages)
+        raise NotFoundError(f"Unknown stage. Use one of: {', '.join(names)}")
+    if len(matches) > 1 and deal_id is not None:  # prefer the deal's own pipeline
+        current = (await ctx.deals.get(deal_id)).stage_id
+        home = next((s.pipeline_id for s in stages if s.id == current), None)
+        matches.sort(key=lambda s: s.pipeline_id != home)
+    return matches[0].id
 
 
 class CreateDealParams(BaseModel):
@@ -231,10 +237,16 @@ async def create_deal(ctx: ToolContext, params: CreateDealParams) -> dict[str, A
 class MoveDealParams(BaseModel):
     deal_id: uuid.UUID
     stage_name: str = Field(description="Target pipeline stage, e.g. Proposal or Won")
+    lost_reason: LostReason | None = Field(
+        default=None, description="Why it was lost, when moving to a lost stage and the user said"
+    )
 
 
 async def move_deal(ctx: ToolContext, params: MoveDealParams) -> dict[str, Any]:
-    deal = await ctx.deals.change_stage(params.deal_id, await _stage_id(ctx, params.stage_name))
+    stage_id = await _stage_id(ctx, params.stage_name, params.deal_id)
+    deal = await ctx.deals.change_stage(
+        params.deal_id, DealStageUpdate(stage_id=stage_id, lost_reason=params.lost_reason)
+    )
     ctx.actions.append(
         AssistantAction(
             kind="moved",

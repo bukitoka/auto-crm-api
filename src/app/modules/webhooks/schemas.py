@@ -27,7 +27,12 @@ class WebhookRead(ORMModel):
     id: uuid.UUID
     event: Event
     target_url: str
-    secret: str  # used by the receiver to verify X-AutoCRM-Signature
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class WebhookCreated(WebhookRead):
+    """Only the create response carries the secret; it can't be read again."""
+
+    secret: str  # used by the receiver to verify X-AutoCRM-Signature

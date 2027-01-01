@@ -195,3 +195,17 @@ async def test_responses_carry_security_headers(client: AsyncClient) -> None:
     response = await client.get("/health")
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
+
+
+async def test_a_session_is_renewed_but_not_past_its_maximum(
+    client: AsyncClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    renewed = await client.post("/api/v1/auth/refresh", headers=admin_headers)
+    assert renewed.status_code == 200
+    headers = {"Authorization": f"Bearer {renewed.json()['access_token']}"}
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
+
+    monkeypatch.setattr(settings, "session_max_days", 0)
+    ended = await client.post("/api/v1/auth/refresh", headers=headers)
+    over = {"Authorization": f"Bearer {ended.json()['access_token']}"}
+    assert (await client.get("/api/v1/auth/me", headers=over)).status_code == 401
