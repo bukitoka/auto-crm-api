@@ -21,6 +21,23 @@ _IS_OPEN_TASK = Task.status != TaskStatus.DONE
 TrendMetric = Literal["won_value", "deals_won", "deals_lost", "new_contacts", "new_deals"]
 
 
+def _within(column, since: datetime, until: datetime | None = None) -> list:
+    """Conditions for `column` in [since, until); open-ended without `until`."""
+    return [column >= since] if until is None else [column >= since, column < until]
+
+
+def _metric_query(metric: TrendMetric) -> tuple:
+    """(the column that dates a row, a query totalling `metric`)."""
+    if metric == "new_contacts":
+        return Contact.created_at, select(func.count()).select_from(Contact)
+    if metric == "new_deals":
+        return Deal.created_at, select(func.count()).select_from(Deal)
+    total = func.coalesce(func.sum(Deal.value), 0) if metric == "won_value" else func.count()
+    outcome = PipelineStage.is_lost if metric == "deals_lost" else PipelineStage.is_won
+    query = select(total).select_from(Deal).join(Deal.stage).where(outcome.is_(True))
+    return Deal.closed_at, query
+
+
 class DashboardRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -31,8 +48,8 @@ class DashboardRepository:
         )
         return Decimal(result or 0)
 
-    async def closed_deals_since(self, since: datetime) -> Row:
-        """(won_count, lost_count, won_value) of deals closed at or after `since`."""
+    async def closed_deals_since(self, since: datetime, until: datetime | None = None) -> Row:
+        """(won_count, lost_count, won_value) of deals closed in [since, until)."""
         result = await self.session.execute(
             select(
                 func.count().filter(PipelineStage.is_won.is_(True)).label("won_count"),
@@ -42,13 +59,15 @@ class DashboardRepository:
                 ),
             )
             .join(Deal.stage)
-            .where(Deal.closed_at >= since)
+            .where(*_within(Deal.closed_at, since, until))
         )
         return result.one()
 
-    async def contacts_created_since(self, since: datetime) -> int:
+    async def contacts_created_since(self, since: datetime, until: datetime | None = None) -> int:
         result = await self.session.scalar(
-            select(func.count()).select_from(Contact).where(Contact.created_at >= since)
+            select(func.count())
+            .select_from(Contact)
+            .where(*_within(Contact.created_at, since, until))
         )
         return result or 0
 
@@ -58,10 +77,12 @@ class DashboardRepository:
         )
         return {status: count for status, count in result.all()}
 
-    async def activities_by_type_since(self, since: datetime) -> dict[str, int]:
+    async def activities_by_type_since(
+        self, since: datetime, until: datetime | None = None
+    ) -> dict[str, int]:
         result = await self.session.execute(
             select(Activity.type, func.count())
-            .where(Activity.occurred_at >= since)
+            .where(*_within(Activity.occurred_at, since, until))
             .group_by(Activity.type)
         )
         return {type_: count for type_, count in result.all()}
@@ -107,19 +128,36 @@ class DashboardRepository:
         return list(result.scalars())
 
     async def leaderboard(
-        self, month_start: datetime, *, only_id: uuid.UUID | None = None
+        self,
+        current: tuple[datetime, datetime],
+        previous: tuple[datetime, datetime],
+        *,
+        only_id: uuid.UUID | None = None,
     ) -> list[Row]:
-        """Per active admin (or just `only_id`): (User, open value, won this month, open tasks)."""
+        """Per active admin (or just `only_id`): (User, open value, won in the `current` and
+        `previous` [since, until) windows, open tasks)."""
         deals = (
             select(
                 Deal.owner_id,
                 func.sum(case((_IS_OPEN_STAGE, Deal.value), else_=0)).label("open_value"),
                 func.sum(
                     case(
-                        (and_(PipelineStage.is_won, Deal.closed_at >= month_start), Deal.value),
+                        (
+                            and_(PipelineStage.is_won, *_within(Deal.closed_at, *current)),
+                            Deal.value,
+                        ),
                         else_=0,
                     )
                 ).label("won_value"),
+                func.sum(
+                    case(
+                        (
+                            and_(PipelineStage.is_won, *_within(Deal.closed_at, *previous)),
+                            Deal.value,
+                        ),
+                        else_=0,
+                    )
+                ).label("previous_won_value"),
             )
             .join(Deal.stage)
             .group_by(Deal.owner_id)
@@ -131,13 +169,17 @@ class DashboardRepository:
             .group_by(Task.assignee_id)
             .subquery()
         )
-        won_value = func.coalesce(deals.c.won_value, 0).label("won_this_month_value")
+        won_value = func.coalesce(deals.c.won_value, 0).label("period_won_value")
         open_value = func.coalesce(deals.c.open_value, 0).label("open_deals_value")
+        previous_won_value = func.coalesce(deals.c.previous_won_value, 0).label(
+            "previous_won_value"
+        )
         people = (
             select(
                 User,
                 open_value,
                 won_value,
+                previous_won_value,
                 func.coalesce(tasks.c.open_tasks, 0).label("open_tasks"),
             )
             .outerjoin(deals, deals.c.owner_id == User.id)
@@ -156,29 +198,32 @@ class DashboardRepository:
 
     async def monthly_totals(self, metric: TrendMetric, since: datetime) -> dict[str, float]:
         """Totals per calendar month ("2026-10") from `since` on; months without data are absent."""
-        if metric == "new_contacts":
-            when, query = Contact.created_at, select(func.count()).select_from(Contact)
-        elif metric == "new_deals":
-            when, query = Deal.created_at, select(func.count()).select_from(Deal)
-        else:
-            when = Deal.closed_at
-            total = (
-                func.coalesce(func.sum(Deal.value), 0) if metric == "won_value" else func.count()
-            )
-            outcome = PipelineStage.is_lost if metric == "deals_lost" else PipelineStage.is_won
-            query = select(total).select_from(Deal).join(Deal.stage).where(outcome.is_(True))
+        when, query = _metric_query(metric)
         month = func.to_char(func.date_trunc("month", when), "YYYY-MM")
         result = await self.session.execute(
             query.add_columns(month.label("month")).where(when >= since).group_by(month)
         )
         return {row.month: float(row[0]) for row in result.all()}
 
-    async def activities_per_day_since(self, since: datetime) -> dict[date, int]:
+    async def daily_totals(
+        self, metric: TrendMetric, since: datetime, until: datetime
+    ) -> dict[date, float]:
+        """Totals per UTC day in [since, until); days without data are absent."""
+        when, query = _metric_query(metric)
+        day = func.date(func.timezone("UTC", when))
+        result = await self.session.execute(
+            query.add_columns(day.label("day")).where(*_within(when, since, until)).group_by(day)
+        )
+        return {row.day: float(row[0]) for row in result.all()}
+
+    async def activities_per_day_since(
+        self, since: datetime, until: datetime | None = None
+    ) -> dict[date, int]:
         """Activities per UTC day; days without any are absent."""
         day = func.date(func.timezone("UTC", Activity.occurred_at))
         result = await self.session.execute(
             select(day.label("day"), func.count(Activity.id))
-            .where(Activity.occurred_at >= since)
+            .where(*_within(Activity.occurred_at, since, until))
             .group_by(day)
         )
         return {day_: count for day_, count in result.all()}

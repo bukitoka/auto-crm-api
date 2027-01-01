@@ -1,10 +1,13 @@
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
 
+from app.core.database import engine
 from app.core.events import Event
-from app.shared.utils import today_utc
+from app.shared.utils import today_utc, utc_now
 
 
 async def _stages(client: AsyncClient, headers: dict[str, str]) -> dict[str, dict[str, Any]]:
@@ -121,17 +124,73 @@ async def test_dashboard_summary(client: AsyncClient, admin_headers: dict[str, s
     assert response.status_code == 200
     summary = response.json()
     assert summary["open_pipeline_value"] == 100
-    assert summary["won_this_month_value"] == 40
-    assert summary["new_leads_this_month"] == 1
+    assert summary["won_value"] == 40
+    assert summary["new_leads"] == 1
     assert summary["overdue_tasks"] == 1
     by_stage = {row["stage_name"]: row for row in summary["pipeline_by_stage"]}
     assert by_stage["Qualification"]["deal_count"] == 1
     assert by_stage["Won"]["total_value"] == 40
     assert [task["title"] for task in summary["my_tasks"]] == ["Old task"]
-    this_month = summary["monthly_trends"][-1]
-    assert (this_month["won_value"], this_month["deals_won"], this_month["new_deals"]) == (40, 1, 2)
+    today = summary["trends"][-1]
+    assert (today["won_value"], today["deals_won"], today["new_deals"]) == (40, 1, 2)
     assert {p["priority"]: p["count"] for p in summary["open_tasks_by_priority"]}["medium"] == 1
-    assert len(summary["activity_by_day"]) == 84
+    assert len(summary["activity_by_day"]) == 30
+
+
+async def test_dashboard_compares_a_period_with_the_one_before(
+    client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    stages = await _stages(client, admin_headers)
+    today = today_utc()
+
+    async def closed(title: str, value: int, stage: str, days_ago: int) -> None:
+        body = {"title": title, "value": value, "stage_id": stages[stage]["id"]}
+        deal = (await client.post("/api/v1/deals", json=body, headers=admin_headers)).json()
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE deals SET closed_at = :at WHERE id = :id"),
+                {"at": utc_now() - timedelta(days=days_ago), "id": deal["id"]},
+            )
+
+    # The period is days 10-19 ago; the ten days before it are 20-29 ago.
+    await closed("In", 100, "Won", 15)
+    await closed("Before", 70, "Won", 25)
+    await closed("Before, lost", 5, "Lost", 25)
+    await closed("After", 11, "Won", 2)
+    await closed("Long ago", 13, "Won", 40)
+    params = {"start": str(today - timedelta(19)), "end": str(today - timedelta(10))}
+
+    response = await client.get("/api/v1/dashboard/summary", params=params, headers=admin_headers)
+
+    summary = response.json()
+    previous = summary["previous"]
+    assert (summary["won_value"], summary["win_rate"]) == (100, 1)
+    assert (previous["won_value"], previous["win_rate"]) == (70, 1 / 2)
+    assert (summary["team"][0]["won_value"], summary["team"][0]["previous_won_value"]) == (100, 70)
+    assert sum(row["won_value"] for row in summary["trends"]) == 100
+    assert sum(row["won_value"] for row in previous["trends"]) == 70
+    assert len(summary["activity_by_day"]) == 10
+    assert summary["period"]["previous"] == {
+        "start": str(today - timedelta(29)),
+        "end": str(today - timedelta(20)),
+    }
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"start": "2026-02-01", "end": "2026-01-01"},
+        {"start": "2024-01-01", "end": "2026-01-01"},
+        {"start": "1999-12-01", "end": "1999-12-31"},
+        {"start": "soon"},
+    ],
+)
+async def test_dashboard_rejects_a_bad_period(
+    client: AsyncClient, admin_headers: dict[str, str], params: dict[str, str]
+) -> None:
+    response = await client.get("/api/v1/dashboard/summary", params=params, headers=admin_headers)
+
+    assert response.status_code == 422
 
 
 async def test_dashboard_rates_lists_and_team(
@@ -172,28 +231,28 @@ async def test_dashboard_rates_lists_and_team(
 
     summary = (await client.get("/api/v1/dashboard/summary", headers=admin_headers)).json()
 
-    assert (summary["deals_won_this_month"], summary["deals_lost_this_month"]) == (2, 1)
+    assert (summary["deals_won"], summary["deals_lost"]) == (2, 1)
     assert summary["win_rate"] == 2 / 3
     assert summary["average_deal_size"] == 75
     assert (summary["tasks_due_today"], summary["tasks_due_this_week"]) == (1, 2)
     assert [t["title"] for t in summary["overdue_task_list"]] == ["Late"]
     assert summary["deals_closing_soon"] == []
     assert {r["status"]: r["count"] for r in summary["contacts_by_status"]}["lead"] == 1
-    assert {r["type"]: r["count"] for r in summary["activities_last_30_days"]} == {
+    assert {r["type"]: r["count"] for r in summary["activities_by_type"]} == {
         "note": 0,
         "call": 1,
         "email": 0,
         "meeting": 0,
     }
     team = [
-        (m["user"]["full_name"], m["open_deals_value"], m["won_this_month_value"], m["open_tasks"])
+        (m["user"]["full_name"], m["open_deals_value"], m["won_value"], m["open_tasks"])
         for m in summary["team"]
     ]
     assert team == [("Ada Admin", 1, 150, 3)]
 
     assert summary["activity_by_day"][-1] == {"day": str(today), "count": 1}
     assert sum(month["deal_count"] for month in summary["forecast"]) == 1
-    assert summary["monthly_trends"][-1]["deals_lost"] == 1
+    assert summary["trends"][-1]["deals_lost"] == 1
 
     boss = (await client.get("/api/v1/dashboard/summary", headers=super_admin_headers)).json()
     assert [d["id"] for d in boss["deals_closing_soon"]] == [soon["id"]]

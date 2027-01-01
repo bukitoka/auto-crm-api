@@ -1,5 +1,6 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
+from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activities.models import ActivityType
@@ -10,13 +11,17 @@ from app.modules.dashboard.repository import DashboardRepository, TrendMetric
 from app.modules.dashboard.schemas import (
     ActivityTypeCount,
     DashboardSummary,
+    DateRange,
     DayCount,
     MonthForecast,
-    MonthTrend,
+    PeriodComparison,
+    PreviousPeriod,
     PriorityCount,
     StageSummary,
     StatusCount,
     TeamMemberStats,
+    TrendBucket,
+    TrendUnit,
 )
 from app.modules.deals.schemas import DealRead
 from app.modules.tasks.models import TaskPriority
@@ -27,18 +32,59 @@ from app.shared.schemas import UserRef
 from app.shared.utils import start_of_month_utc, today_utc, utc_now
 
 RECENT_LIMIT = 10
-WIN_RATE_DAYS = 90
-ACTIVITY_DAYS = 30
+DEFAULT_PERIOD_DAYS = 30
+MAX_PERIOD_DAYS = 366
 CLOSING_SOON_DAYS = 30
-TREND_MONTHS = 6
 FORECAST_MONTHS = 6
-HEATMAP_DAYS = 84
 
 
 def _add_months(day: date, months: int) -> date:
     """The first day of the month `months` after the month of `day`."""
     year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
     return date(year, month + 1, 1)
+
+
+def period_bounds(start: date | None, end: date | None) -> tuple[date, date]:
+    """The first and last day to report on: the last 30 days unless told, never past today."""
+    today = today_utc()
+    end = min(end or today, today)
+    start = min(start or end - timedelta(days=DEFAULT_PERIOD_DAYS - 1), today)
+    return start, end
+
+
+def _midnight(day: date) -> datetime:
+    return datetime.combine(day, time.min, UTC)
+
+
+def _buckets(start: date, end: date) -> tuple[TrendUnit, list[tuple[date, date]]]:
+    """Split [start, end] into days, weeks or calendar months, as its length asks for.
+    Each bucket is [first, after); the outer ones stop at the period's edges."""
+    days = (end - start).days + 1
+    unit: TrendUnit = "day" if days <= 31 else "week" if days <= 120 else "month"
+    stop = end + timedelta(days=1)
+    buckets = []
+    first = start
+    while first < stop:
+        if unit == "month":
+            after = _add_months(first, 1)
+        else:
+            after = first + timedelta(days=1 if unit == "day" else 7)
+        buckets.append((first, min(after, stop)))
+        first = after
+    return unit, buckets
+
+
+def _win_rate(closed: Row) -> float | None:
+    total = closed.won_count + closed.lost_count
+    return closed.won_count / total if total else None
+
+
+def _average_won(closed: Row) -> float | None:
+    return float(closed.won_value) / closed.won_count if closed.won_count else None
+
+
+def _activity_counts(counts: dict[str, int]) -> list[ActivityTypeCount]:
+    return [ActivityTypeCount(type=t, count=counts.get(t, 0)) for t in ActivityType]
 
 
 class DashboardService:
@@ -68,7 +114,13 @@ class DashboardService:
             series.append((month_key, totals.get(month_key, 0.0)))
         return series
 
-    async def monthly_trends(self) -> list[MonthTrend]:
+    async def trends(
+        self,
+        buckets: list[tuple[date, date]],
+        window: tuple[datetime, datetime],
+        shift: timedelta,
+    ) -> list[TrendBucket]:
+        """Totals per bucket, for the window `shift` before the buckets' own dates."""
         metrics: tuple[TrendMetric, ...] = (
             "won_value",
             "deals_won",
@@ -76,13 +128,29 @@ class DashboardService:
             "new_contacts",
             "new_deals",
         )
-        series = {metric: await self.monthly_trend(metric, TREND_MONTHS) for metric in metrics}
-        return [
-            MonthTrend.model_validate(
-                {"month": month, **{metric: series[metric][i][1] for metric in metrics}}
+        totals = {metric: await self.repo.daily_totals(metric, *window) for metric in metrics}
+        rows = []
+        for first, after in buckets:
+            first, after = first - shift, after - shift
+            days = [first + timedelta(days=i) for i in range((after - first).days)]
+            rows.append(
+                TrendBucket.model_validate(
+                    {
+                        "start": first,
+                        "end": days[-1],
+                        **{m: sum(totals[m].get(day, 0) for day in days) for m in metrics},
+                    }
+                )
             )
-            for i, (month, _) in enumerate(series["won_value"])
-        ]
+        return rows
+
+    async def rolling_figures(self) -> tuple[float | None, float | None, dict[str, int]]:
+        """(win rate, average won deal) of the last 90 days and activity counts of the last
+        30, for the assistant, whatever period the dashboard is showing."""
+        now = utc_now()
+        closed = await self.repo.closed_deals_since(now - timedelta(days=90))
+        activities = await self.repo.activities_by_type_since(now - timedelta(days=30))
+        return _win_rate(closed), _average_won(closed), activities
 
     async def forecast(self, today: date) -> list[MonthForecast]:
         months = [_add_months(today, i) for i in range(FORECAST_MONTHS + 1)]
@@ -94,49 +162,67 @@ class DashboardService:
             rows.append(MonthForecast(month=key, deal_count=count, total_value=value))
         return rows
 
-    async def activity_by_day(self, today: date) -> list[DayCount]:
-        first = today - timedelta(days=HEATMAP_DAYS - 1)
-        counts = await self.repo.activities_per_day_since(
-            utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
-            - timedelta(days=HEATMAP_DAYS - 1)
-        )
+    async def activity_by_day(
+        self, start: date, end: date, window: tuple[datetime, datetime]
+    ) -> list[DayCount]:
+        counts = await self.repo.activities_per_day_since(*window)
         return [
             DayCount(day=day, count=counts.get(day, 0))
-            for day in (first + timedelta(days=i) for i in range(HEATMAP_DAYS))
+            for day in (start + timedelta(days=i) for i in range((end - start).days + 1))
         ]
 
-    async def summary(self, user: User) -> DashboardSummary:
-        month_start = start_of_month_utc()
+    async def summary(
+        self, user: User, start: date | None = None, end: date | None = None
+    ) -> DashboardSummary:
         today = today_utc()
-        month = await self.repo.closed_deals_since(month_start)
-        recent = await self.repo.closed_deals_since(utc_now() - timedelta(days=WIN_RATE_DAYS))
-        closed = recent.won_count + recent.lost_count
+        start, end = period_bounds(start, end)
+        # Today is only part over, so the earlier window stops at the same time of day. The
+        # current one runs to midnight: rows dated by the database's clock can be a moment
+        # ahead of ours.
+        shift = timedelta(days=(end - start).days + 1)
+        window = (_midnight(start), _midnight(end + timedelta(days=1)))
+        before = (window[0] - shift, min(window[1], utc_now()) - shift)
+        unit, buckets = _buckets(start, end)
+
+        closed = await self.repo.closed_deals_since(*window)
+        closed_before = await self.repo.closed_deals_since(*before)
         stages = await self.repo.pipeline_by_stage()
         statuses = await self.repo.contacts_by_status()
-        activity_types = await self.repo.activities_by_type_since(
-            utc_now() - timedelta(days=ACTIVITY_DAYS)
-        )
+        activity_types = await self.repo.activities_by_type_since(*window)
         closing_soon = await self.repo.open_deals_closing_between(
             today, today + timedelta(days=CLOSING_SOON_DAYS), limit=RECENT_LIMIT
         )
         team = await self.repo.leaderboard(
-            month_start, only_id=None if user.is_super_admin else user.id
+            window, before, only_id=None if user.is_super_admin else user.id
         )
         activities = await self.activities.list_recent(limit=RECENT_LIMIT)
         my_tasks = await self.tasks.list_open_for_assignee(user.id, limit=RECENT_LIMIT)
-
         priorities = await self.repo.open_tasks_by_priority()
 
+        new_leads = await self.repo.contacts_created_since(*window)
+        previous = PreviousPeriod(
+            won_value=float(closed_before.won_value),
+            deals_won=closed_before.won_count,
+            deals_lost=closed_before.lost_count,
+            new_leads=await self.repo.contacts_created_since(*before),
+            win_rate=_win_rate(closed_before),
+            average_deal_size=_average_won(closed_before),
+            activities_by_type=_activity_counts(await self.repo.activities_by_type_since(*before)),
+            trends=await self.trends(buckets, before, shift),
+        )
+
         return DashboardSummary(
-            open_pipeline_value=float(await self.repo.open_pipeline_value()),
-            won_this_month_value=float(month.won_value),
-            deals_won_this_month=month.won_count,
-            deals_lost_this_month=month.lost_count,
-            win_rate=recent.won_count / closed if closed else None,
-            average_deal_size=(
-                float(recent.won_value) / recent.won_count if recent.won_count else None
+            period=PeriodComparison(
+                current=DateRange(start=start, end=end),
+                previous=DateRange(start=start - shift, end=end - shift),
             ),
-            new_leads_this_month=await self.repo.contacts_created_since(month_start),
+            open_pipeline_value=float(await self.repo.open_pipeline_value()),
+            won_value=float(closed.won_value),
+            deals_won=closed.won_count,
+            deals_lost=closed.lost_count,
+            win_rate=_win_rate(closed),
+            average_deal_size=_average_won(closed),
+            new_leads=new_leads,
             overdue_tasks=await self.tasks.count_overdue(),
             tasks_due_today=await self.repo.open_tasks_due_between(today, today),
             tasks_due_this_week=await self.repo.open_tasks_due_between(
@@ -154,9 +240,7 @@ class DashboardService:
             contacts_by_status=[
                 StatusCount(status=s, count=statuses.get(s, 0)) for s in ContactStatus
             ],
-            activities_last_30_days=[
-                ActivityTypeCount(type=t, count=activity_types.get(t, 0)) for t in ActivityType
-            ],
+            activities_by_type=_activity_counts(activity_types),
             overdue_task_list=[
                 TaskRead.model_validate(t)
                 for t in await self.repo.overdue_tasks(today, limit=RECENT_LIMIT)
@@ -166,18 +250,21 @@ class DashboardService:
                 TeamMemberStats(
                     user=UserRef.model_validate(row.User),
                     open_deals_value=float(row.open_deals_value),
-                    won_this_month_value=float(row.won_this_month_value),
+                    won_value=float(row.period_won_value),
+                    previous_won_value=float(row.previous_won_value),
                     open_tasks=row.open_tasks,
                 )
                 for row in team
             ],
             recent_activities=[ActivityRead.model_validate(a) for a in activities],
             my_tasks=[TaskRead.model_validate(t) for t in my_tasks],
-            monthly_trends=await self.monthly_trends(),
+            trend_unit=unit,
+            trends=await self.trends(buckets, window, timedelta()),
             forecast=await self.forecast(today),
-            activity_by_day=await self.activity_by_day(today),
+            activity_by_day=await self.activity_by_day(start, end, window),
             open_tasks_by_priority=[
                 PriorityCount(priority=p, count=priorities.get(p, 0))
                 for p in reversed(TaskPriority)
             ],
+            previous=previous,
         )
