@@ -1,7 +1,11 @@
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials
+
+from app.core.exceptions import AuthenticationError
 from app.core.rate_limit import login_limiter, setup_limiter
-from app.modules.auth.dependencies import AuthServiceDep, CurrentUser
+from app.modules.auth.dependencies import AuthServiceDep, CurrentUser, bearer_scheme
 from app.modules.auth.schemas import (
     LoginRequest,
     RegisterRequest,
@@ -32,6 +36,16 @@ async def setup(data: RegisterRequest, service: AuthServiceDep):
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(login_limiter)])
 async def login(data: LoginRequest, service: AuthServiceDep):
     return await service.login(data)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(
+    service: AuthServiceDep,
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+):
+    if bearer is None:
+        raise AuthenticationError()
+    return await service.refresh(bearer.credentials)
 
 
 @router.get("/me", response_model=UserRead)

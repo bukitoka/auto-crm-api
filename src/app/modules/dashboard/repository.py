@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 from app.modules.activities.models import Activity
 from app.modules.contacts.models import Contact
 from app.modules.deals.models import Deal
-from app.modules.pipeline.models import PipelineStage
+from app.modules.pipeline.models import Pipeline, PipelineStage
 from app.modules.tasks.models import Task, TaskStatus
 from app.modules.users.models import User
 from app.modules.users.service import SERVICE_ACCOUNT_EMAIL
@@ -62,6 +62,21 @@ class DashboardRepository:
             .where(*_within(Deal.closed_at, since, until))
         )
         return result.one()
+
+    async def lost_reasons_since(self, since: datetime, until: datetime | None = None) -> list[Row]:
+        """(reason, count, total_value) of deals lost in [since, until), most frequent first."""
+        result = await self.session.execute(
+            select(
+                Deal.lost_reason.label("reason"),
+                func.count().label("count"),
+                func.coalesce(func.sum(Deal.value), 0).label("total_value"),
+            )
+            .join(Deal.stage)
+            .where(PipelineStage.is_lost.is_(True), *_within(Deal.closed_at, since, until))
+            .group_by(Deal.lost_reason)
+            .order_by(func.count().desc(), Deal.lost_reason)
+        )
+        return list(result.all())
 
     async def contacts_created_since(self, since: datetime, until: datetime | None = None) -> int:
         result = await self.session.scalar(
@@ -253,12 +268,14 @@ class DashboardRepository:
             select(
                 PipelineStage.id.label("stage_id"),
                 PipelineStage.name.label("stage_name"),
+                Pipeline.name.label("pipeline_name"),
                 func.count(Deal.id).label("deal_count"),
                 func.coalesce(func.sum(Deal.value), 0).label("total_value"),
             )
             .outerjoin(Deal, Deal.stage_id == PipelineStage.id)
-            .group_by(PipelineStage.id)
-            .order_by(PipelineStage.position)
+            .join(Pipeline, Pipeline.id == PipelineStage.pipeline_id)
+            .group_by(PipelineStage.id, Pipeline.id)
+            .order_by(Pipeline.position, PipelineStage.position)
         )
         result = await self.session.execute(query)
         return list(result.all())

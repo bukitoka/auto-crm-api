@@ -83,6 +83,11 @@ def _filtered(filters: DealFilters) -> Select[Deal]:
         query = query.where(Deal.title.ilike(like_pattern(filters.search)))
     if filters.stage_id:
         query = query.where(Deal.stage_id == filters.stage_id)
+    if filters.pipeline_id:
+        in_pipeline = select(PipelineStage.id).where(
+            PipelineStage.pipeline_id == filters.pipeline_id
+        )
+        query = query.where(Deal.stage_id.in_(in_pipeline))
     if filters.contact_id:
         query = query.where(Deal.contact_id == filters.contact_id)
     if filters.company_id:

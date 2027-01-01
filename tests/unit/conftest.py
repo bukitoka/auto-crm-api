@@ -20,7 +20,7 @@ from app.modules.activities.models import Activity, ActivityType
 from app.modules.companies.models import Company
 from app.modules.contacts.models import Contact, ContactStatus
 from app.modules.deals.models import Deal
-from app.modules.pipeline.models import PipelineStage
+from app.modules.pipeline.models import Pipeline, PipelineStage
 from app.modules.tasks.models import Task, TaskPriority, TaskStatus
 from app.modules.users.models import User, UserRole
 from app.modules.webhooks.models import WebhookSubscription
@@ -112,10 +112,15 @@ def make_contact(**overrides: Any) -> Contact:
     return Contact(**(values | overrides))
 
 
+PIPELINE = Pipeline(id=uuid.uuid7(), name="Sales", position=1)
+
+
 def make_stage(name: str = "Qualification", **overrides: Any) -> PipelineStage:
     values: dict[str, Any] = {
         "id": uuid.uuid7(),
         "name": name,
+        "pipeline_id": PIPELINE.id,
+        "pipeline": PIPELINE,
         "position": 1,
         "probability": 10,
         "is_won": name == "Won",

@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "change-me"
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = 60 * 24
+    sentry_dsn: str = ""  # set to report unhandled errors to Sentry (or a compatible service)
+    business_name: str = "Auto CRM"  # the seller shown on quotes and invoices
+    business_details: str = ""  # address, tax number, bank account: printed under the name
+    daily_reminders: bool = False  # email each admin their follow-ups once a day
+    reminder_hour_utc: int = Field(default=1, ge=0, le=23)
+    session_max_days: int = 14  # how long renewing can keep one sign-in alive
 
     # Service key for automations (n8n). Empty disables API-key auth.
     automation_api_key: str = ""

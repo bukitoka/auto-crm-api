@@ -34,6 +34,12 @@ class ExternalMail:
 
 
 @dataclass(frozen=True)
+class Tokens:
+    access: str
+    refresh: str | None = None
+
+
+@dataclass(frozen=True)
 class Provider:
     authorize: str
     token: str
@@ -41,36 +47,49 @@ class Provider:
     client_id: str
     client_secret: str
 
-    def authorization_url(self, state: str, challenge: str) -> str:
+    def authorization_url(self, state: str, challenge: str, offline: bool = False) -> str:
+        extra: dict[str, str] = {}
+        scopes = self.scopes
+        if offline and "google" in self.authorize:
+            extra = {"access_type": "offline", "prompt": "consent"}
+        elif offline:
+            scopes += " offline_access"
         return f"{self.authorize}?" + urlencode(
             {
                 "client_id": self.client_id,
                 "redirect_uri": callback_url(),
                 "response_type": "code",
-                "scope": self.scopes,
+                "scope": scopes,
+                **extra,
                 "state": state,
                 "code_challenge": challenge,
                 "code_challenge_method": "S256",
             }
         )
 
-    async def exchange(self, client: httpx.AsyncClient, code: str, verifier: str) -> str:
+    async def exchange(self, client: httpx.AsyncClient, code: str, verifier: str) -> Tokens:
+        return await self._tokens(
+            client,
+            code=code,
+            code_verifier=verifier,
+            redirect_uri=callback_url(),
+            grant_type="authorization_code",
+        )
+
+    async def refresh(self, client: httpx.AsyncClient, refresh_token: str) -> Tokens:
+        return await self._tokens(client, refresh_token=refresh_token, grant_type="refresh_token")
+
+    async def _tokens(self, client: httpx.AsyncClient, **grant: str) -> Tokens:
         response = await client.post(
             self.token,
-            data={
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-                "code": code,
-                "code_verifier": verifier,
-                "redirect_uri": callback_url(),
-                "grant_type": "authorization_code",
-            },
+            data={"client_id": self.client_id, "client_secret": self.client_secret, **grant},
         )
         response.raise_for_status()
-        token = response.json().get("access_token")
-        if not isinstance(token, str) or not token:
+        body = response.json()
+        access = body.get("access_token")
+        if not isinstance(access, str) or not access:
             raise ValueError("Provider did not return an access token")
-        return token
+        return Tokens(access, body.get("refresh_token") or None)
 
 
 def callback_url() -> str:

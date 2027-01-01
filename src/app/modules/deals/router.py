@@ -6,12 +6,14 @@ from fastapi import APIRouter, Query, Response, status
 from app.modules.auth.dependencies import CurrentUser, WorkingUser
 from app.modules.deals.dependencies import DealServiceDep
 from app.modules.deals.schemas import (
+    DealBulk,
     DealCreate,
     DealFilters,
     DealRead,
     DealStageUpdate,
     DealUpdate,
 )
+from app.shared.bulk import BulkResult
 from app.shared.csv_files import csv_response
 from app.shared.pagination import Page, PageParamsDep
 
@@ -36,6 +38,12 @@ async def export_deals(
     return csv_response(await service.export_csv(filters), "deals.csv")
 
 
+@router.post("/bulk", response_model=BulkResult)
+async def bulk_deals(data: DealBulk, service: DealServiceDep, _: WorkingUser):
+    """Delete or move up to 100 deals at once."""
+    return await service.bulk(data)
+
+
 @router.post("", response_model=DealRead, status_code=status.HTTP_201_CREATED)
 async def create_deal(data: DealCreate, service: DealServiceDep, user: WorkingUser):
     return await service.create(data, user=user)
@@ -57,7 +65,7 @@ async def update_deal(
 async def change_deal_stage(
     deal_id: uuid.UUID, data: DealStageUpdate, service: DealServiceDep, _: WorkingUser
 ):
-    return await service.change_stage(deal_id, data.stage_id)
+    return await service.change_stage(deal_id, data)
 
 
 @router.delete("/{deal_id}", status_code=status.HTTP_204_NO_CONTENT)

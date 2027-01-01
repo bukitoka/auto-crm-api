@@ -184,7 +184,9 @@ and `Mail.ReadBasic` permissions. Admins start an import from **Settings → Cal
 Each import reads up to 100 upcoming timed meetings over 31 days and 25 inbox messages from the
 last 30 days. Matching message metadata is logged on the admin's existing contacts. Meetings
 appear in Calendar and link to a matching attendee when available. The CRM tracks imported IDs
-to avoid duplicates. Provider tokens are used for that import and are never stored.
+to avoid duplicates. Access tokens are used for that import and are never stored. An admin who chooses **Keep syncing**
+also has the provider's refresh token stored, encrypted, so the API repeats the import every
+15 minutes until they stop it.
 
 - [Google OAuth web applications](https://developers.google.com/identity/protocols/oauth2/web-server)
 - [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)

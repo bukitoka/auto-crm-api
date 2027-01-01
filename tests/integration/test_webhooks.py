@@ -80,11 +80,13 @@ async def test_super_admin_can_list_update_and_delete_webhooks(
     listed = await client.get("/api/v1/webhooks", headers=super_admin_headers)
     assert [w["id"] for w in listed.json()["items"]] == [webhook["id"]]
 
+    assert "secret" not in listed.json()["items"][0]
+
     updated = await client.patch(
         f"/api/v1/webhooks/{webhook['id']}", json={"is_active": False}, headers=super_admin_headers
     )
     assert updated.json()["is_active"] is False
-    assert updated.json()["secret"] == webhook["secret"]
+    assert "secret" not in updated.json()
 
     deleted = await client.delete(f"/api/v1/webhooks/{webhook['id']}", headers=super_admin_headers)
     assert deleted.status_code == 204

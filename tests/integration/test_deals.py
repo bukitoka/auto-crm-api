@@ -243,6 +243,7 @@ async def test_dashboard_rates_lists_and_team(
         "call": 1,
         "email": 0,
         "meeting": 0,
+        "whatsapp": 0,
     }
     team = [
         (m["user"]["full_name"], m["open_deals_value"], m["won_value"], m["open_tasks"])
@@ -322,3 +323,85 @@ async def test_reopening_a_won_deal_clears_closed_at(
     )
 
     assert response.json()["closed_at"] is None
+
+
+async def test_monthly_target_shows_progress_and_zero_removes_it(
+    client: AsyncClient, admin_headers: dict[str, str], super_admin_headers: dict[str, str]
+) -> None:
+    stages = await _stages(client, admin_headers)
+    me = (await client.get("/api/v1/auth/me", headers=admin_headers)).json()
+    url = f"/api/v1/users/{me['id']}"
+    await client.patch(url, json={"monthly_target": 1000}, headers=super_admin_headers)
+    await client.post(
+        "/api/v1/deals",
+        json={"title": "Z", "value": 250, "stage_id": stages["Won"]["id"]},
+        headers=admin_headers,
+    )
+
+    summary = await client.get("/api/v1/dashboard/summary", headers=admin_headers)
+    assert [(t["target"], t["won"]) for t in summary.json()["targets"]] == [(1000.0, 250.0)]
+
+    await client.patch(url, json={"monthly_target": 0}, headers=super_admin_headers)
+    summary = await client.get("/api/v1/dashboard/summary", headers=admin_headers)
+    assert summary.json()["targets"] == []
+
+
+async def test_lost_reason_is_kept_only_while_the_deal_is_lost(
+    client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    stages = await _stages(client, admin_headers)
+    deal = (
+        await client.post("/api/v1/deals", json={"title": "Z", "value": 40}, headers=admin_headers)
+    ).json()
+    url = f"/api/v1/deals/{deal['id']}/stage"
+
+    async def move(stage: str, **extra: str) -> dict[str, Any]:
+        body = {"stage_id": stages[stage]["id"], **extra}
+        return (await client.patch(url, json=body, headers=admin_headers)).json()
+
+    assert (await move("Lost", lost_reason="price"))["lost_reason"] == "price"
+    summary = await client.get("/api/v1/dashboard/summary", headers=admin_headers)
+    assert summary.json()["lost_reasons"] == [{"reason": "price", "count": 1, "total_value": 40.0}]
+    assert summary.json()["previous"]["lost_reasons"] == []
+
+    assert (await move("Proposal", lost_reason="price"))["lost_reason"] is None
+
+
+async def test_bulk_changes_only_touch_your_own_records(
+    client: AsyncClient, admin_headers: dict[str, str], member_headers: dict[str, str]
+) -> None:
+    stages = await _stages(client, admin_headers)
+
+    async def new(path: str, body: dict[str, Any], headers: dict[str, str]) -> str:
+        return (await client.post(f"/api/v1/{path}", json=body, headers=headers)).json()["id"]
+
+    mine = await new("deals", {"title": "Mine"}, admin_headers)
+    theirs = await new("deals", {"title": "Theirs"}, member_headers)
+    lost = {"action": "move", "stage_id": stages["Lost"]["id"], "lost_reason": "timing"}
+    moved = await client.post(
+        "/api/v1/deals/bulk", json={"ids": [mine, theirs], **lost}, headers=admin_headers
+    )
+    assert moved.json() == {"count": 1}
+
+    contact = await new("contacts", {"first_name": "Jo", "tags": ["a"]}, admin_headers)
+    url = "/api/v1/contacts/bulk"
+    for body in (
+        {"action": "add_tag", "tag": "vip"},
+        {"action": "set_status", "status": "customer"},
+    ):
+        done = await client.post(url, json={"ids": [contact], **body}, headers=admin_headers)
+        assert done.json() == {"count": 1}
+    saved = (await client.get(f"/api/v1/contacts/{contact}", headers=admin_headers)).json()
+    assert (saved["tags"], saved["status"]) == (["a", "vip"], "customer")
+    assert (
+        await client.post(url, json={"ids": [contact], "action": "add_tag"}, headers=admin_headers)
+    ).status_code == 422
+
+    gone = await client.post(
+        url, json={"ids": [contact], "action": "delete"}, headers=admin_headers
+    )
+    assert gone.json() == {"count": 1}
+    dropped = await client.post(
+        "/api/v1/deals/bulk", json={"ids": [mine], "action": "delete"}, headers=admin_headers
+    )
+    assert dropped.json() == {"count": 1}

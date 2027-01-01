@@ -1,10 +1,12 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.modules.deals.models import LostReason
+from app.shared.bulk import BulkIds
 from app.shared.schemas import CompanyRef, ContactRef, ORMModel, StageRef, UserRef, reject_null
 from app.shared.sorting import SortOrder
 from app.shared.validation import Currency, Search, Title
@@ -32,17 +34,33 @@ class DealUpdate(BaseModel):
     company_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
     expected_close_date: date | None = None
+    lost_reason: LostReason | None = None  # kept only while the stage is a lost one
 
     _not_null = field_validator("title", "value", "currency", "stage_id")(reject_null)
 
 
 class DealStageUpdate(BaseModel):
     stage_id: uuid.UUID
+    lost_reason: LostReason | None = None
+
+
+class DealBulk(BaseModel):
+    ids: BulkIds
+    action: Literal["delete", "move"]
+    stage_id: uuid.UUID | None = None
+    lost_reason: LostReason | None = None
+
+    @model_validator(mode="after")
+    def has_its_stage(self) -> Self:
+        if self.action == "move" and self.stage_id is None:
+            raise ValueError("Pick a stage")
+        return self
 
 
 class DealFilters(BaseModel):
     search: Search | None = None
     stage_id: uuid.UUID | None = None
+    pipeline_id: uuid.UUID | None = None
     contact_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
@@ -65,5 +83,6 @@ class DealRead(ORMModel):
     owner: UserRef | None
     expected_close_date: date | None
     closed_at: datetime | None
+    lost_reason: LostReason | None
     created_at: datetime
     updated_at: datetime

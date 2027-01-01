@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.modules.activities.models import ActivityType
 from app.modules.activities.schemas import ActivityRead
 from app.modules.contacts.models import ContactStatus
+from app.modules.deals.models import LostReason
 from app.modules.deals.schemas import DealRead
 from app.modules.tasks.models import TaskPriority
 from app.modules.tasks.schemas import TaskRead
@@ -36,6 +37,14 @@ class TeamMemberStats(BaseModel):
     won_value: float  # won in the selected period
     previous_won_value: float
     open_tasks: int
+
+
+class SalesTarget(BaseModel):
+    """An admin's monthly target beside what they have won this month."""
+
+    user: UserRef
+    target: float
+    won: float
 
 
 class TrendBucket(BaseModel):
@@ -79,6 +88,12 @@ class PeriodComparison(BaseModel):
 TrendUnit = Literal["day", "week", "month"]
 
 
+class LostReasonCount(BaseModel):
+    reason: LostReason | None  # null: lost without a reason given
+    count: int
+    total_value: float
+
+
 class PreviousPeriod(BaseModel):
     """The period figures of `DashboardSummary` for the equally long period before it."""
 
@@ -90,6 +105,7 @@ class PreviousPeriod(BaseModel):
     average_deal_size: float | None
     activities_by_type: list[ActivityTypeCount]
     trends: list[TrendBucket]  # bucket for bucket beside the summary's `trends`
+    lost_reasons: list[LostReasonCount]
 
 
 class DashboardSummary(BaseModel):
@@ -119,4 +135,6 @@ class DashboardSummary(BaseModel):
     forecast: list[MonthForecast]  # open deals by expected close month, this month onwards (6)
     activity_by_day: list[DayCount]  # every day of the period, oldest first
     open_tasks_by_priority: list[PriorityCount]  # every priority, highest first
+    lost_reasons: list[LostReasonCount]  # deals lost in the period, most frequent first
+    targets: list[SalesTarget]  # this calendar month, for admins who have a target
     previous: PreviousPeriod

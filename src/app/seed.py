@@ -70,9 +70,10 @@ TASK_COUNT = 30
 
 # The same tables the test suite cleans: everything except pipeline_stages and alembic_version.
 CRM_TABLES = (
-    "assistant_messages, assistant_conversations, calendar_events, documents, activities, tasks, "
+    "billing_documents, assistant_messages, assistant_conversations, calendar_events, "
+    "documents, activities, tasks, "
     "deals, contacts, companies, webhook_deliveries, webhook_subscriptions, lead_routing, "
-    "workspace_sync_imports, users"
+    "workspace_sync_imports, sync_connections, custom_fields, users"
 )
 
 N8N_WEBHOOKS = [
@@ -97,6 +98,7 @@ ACTIVITY_SUBJECTS = {
     ActivityType.CALL: ["Discovery call", "Follow-up call", "Pricing call"],
     ActivityType.EMAIL: ["Sent proposal", "Sent case study", "Replied to questions"],
     ActivityType.MEETING: ["Product demo", "Kick-off meeting", "Quarterly review"],
+    ActivityType.WHATSAPP: ["Quick check-in", "Sent the price list", "Confirmed the meeting"],
 }
 TASK_TITLES = [
     "Send proposal",

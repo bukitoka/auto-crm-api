@@ -6,8 +6,22 @@ from app.shared.schemas import ORMModel, reject_null
 from app.shared.validation import StageName
 
 
+class PipelineRead(ORMModel):
+    id: uuid.UUID
+    name: str
+    position: int
+
+
+class PipelineWrite(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: StageName
+
+
 class StageRead(ORMModel):
     id: uuid.UUID
+    pipeline_id: uuid.UUID
+    pipeline_name: str = ""
     name: str
     position: int
     probability: int
@@ -19,6 +33,7 @@ class StageRead(ORMModel):
 class StageCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    pipeline_id: uuid.UUID | None = None  # defaults to the first pipeline
     name: StageName
     probability: int = Field(default=0, ge=0, le=100)  # percent
     is_won: bool = False
@@ -37,6 +52,6 @@ class StageUpdate(BaseModel):
 
 
 class StageOrder(BaseModel):
-    """Every stage id, in the new order."""
+    """Every stage id of one pipeline, in the new order."""
 
     stage_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)

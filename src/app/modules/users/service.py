@@ -110,6 +110,8 @@ class UserService:
             require_unguessable(changes["password"], user)
             changes["hashed_password"] = hash_password(changes.pop("password"))
             await remove_passkeys(self.session, user.id)
+        if "monthly_target" in changes:
+            changes["monthly_target"] = changes["monthly_target"] or None
         for field, value in changes.items():
             setattr(user, field, value)
         await self.session.commit()

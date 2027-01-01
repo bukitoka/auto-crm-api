@@ -2,8 +2,8 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import DateTime, ForeignKey, String, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.modules.companies.models import Company
@@ -20,6 +20,10 @@ class ContactStatus(StrEnum):
 
 class Contact(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "contacts"
+
+    custom: Mapped[dict[str, str]] = mapped_column(  # values of the custom fields, by field id
+        JSONB, default=dict, server_default=text("'{}'")
+    )
 
     first_name: Mapped[str] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))

@@ -10,18 +10,30 @@ from fastapi.responses import JSONResponse
 
 from app.api import api_router
 from app.core import events
+from app.core.background import run_every
 from app.core.config import settings
 from app.core.database import engine
+from app.core.error_tracking import configure_error_tracking
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.storage import get_storage
-from app.modules.webhooks.delivery import deliver_event
+from app.modules.dashboard.reminders import send_due_reminders
+from app.modules.webhooks.delivery import deliver_event, retry_due_deliveries
+from app.modules.workspace_sync.scheduled import sync_due_connections
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     configure_logging()
+    configure_error_tracking()
+    jobs = [
+        run_every(30, retry_due_deliveries),
+        run_every(300, send_due_reminders),
+        run_every(60, sync_due_connections),
+    ]
     yield
+    for job in jobs:
+        job.cancel()
     await events.drain()  # let in-flight webhook deliveries finish
     await get_storage().close()
     await engine.dispose()

@@ -4835,7 +4835,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"url changed, secret kept\", () => { const body = pm.response.json(); pm.expect(body.target_url).to.eql(\"http://127.0.0.1:9/e2e-v2\"); pm.expect(body.secret).to.eql(pm.collectionVariables.get(\"webhookSecret\")); });"
+                  "pm.test(\"url changed, secret not exposed\", () => { const body = pm.response.json(); pm.expect(body.target_url).to.eql(\"http://127.0.0.1:9/e2e-v2\"); pm.expect(body).to.not.have.property(\"secret\"); });"
                 ]
               }
             }
@@ -4888,7 +4888,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"response matches schema\", () => pm.response.to.have.jsonSchema({\"type\": \"object\", \"required\": [\"items\", \"total\", \"page\", \"size\"], \"properties\": {\"items\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"required\": [\"id\", \"event\", \"target_url\", \"secret\", \"is_active\"]}}, \"total\": {\"type\": \"integer\"}}}));",
+                  "pm.test(\"response matches schema\", () => pm.response.to.have.jsonSchema({\"type\": \"object\", \"required\": [\"items\", \"total\", \"page\", \"size\"], \"properties\": {\"items\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"required\": [\"id\", \"event\", \"target_url\", \"is_active\"]}}, \"total\": {\"type\": \"integer\"}}}));",
                   "pm.test(\"one subscription\", () => { const body = pm.response.json(); pm.expect(body.total).to.eql(1); });"
                 ]
               }

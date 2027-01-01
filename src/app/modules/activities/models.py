@@ -16,6 +16,7 @@ class ActivityType(StrEnum):
     CALL = "call"
     EMAIL = "email"
     MEETING = "meeting"
+    WHATSAPP = "whatsapp"
 
 
 class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):

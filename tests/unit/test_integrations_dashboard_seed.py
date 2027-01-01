@@ -127,7 +127,11 @@ async def test_dashboard_summary_combines_the_repository_numbers(session: AsyncM
     service.repo.contacts_created_since.side_effect = [3, 7]
     service.repo.pipeline_by_stage.return_value = [
         SimpleNamespace(
-            stage_id=stage.id, stage_name="Proposal", deal_count=2, total_value=Decimal("99.5")
+            stage_id=stage.id,
+            stage_name="Proposal",
+            pipeline_name="Sales",
+            deal_count=2,
+            total_value=Decimal("99.5"),
         )
     ]
     service.repo.contacts_by_status.return_value = {"lead": 5}

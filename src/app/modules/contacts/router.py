@@ -6,11 +6,13 @@ from fastapi import APIRouter, Query, Response, UploadFile, status
 from app.modules.auth.dependencies import CurrentUser, WorkingUser
 from app.modules.contacts.dependencies import ContactServiceDep
 from app.modules.contacts.schemas import (
+    ContactBulk,
     ContactCreate,
     ContactFilters,
     ContactRead,
     ContactUpdate,
 )
+from app.shared.bulk import BulkResult
 from app.shared.csv_files import ImportResult, csv_response, read_csv
 from app.shared.images import read_image
 from app.shared.pagination import Page, PageParamsDep
@@ -40,6 +42,12 @@ async def export_contacts(
 async def import_contacts(file: UploadFile, service: ContactServiceDep, user: WorkingUser):
     """Create contacts from a CSV file (max 2 MB) with the export's columns."""
     return await service.import_csv(await read_csv(file), user=user)
+
+
+@router.post("/bulk", response_model=BulkResult)
+async def bulk_contacts(data: ContactBulk, service: ContactServiceDep, _: WorkingUser):
+    """Delete, re-status or tag up to 100 contacts at once."""
+    return await service.bulk(data)
 
 
 @router.post("", response_model=ContactRead, status_code=status.HTTP_201_CREATED)

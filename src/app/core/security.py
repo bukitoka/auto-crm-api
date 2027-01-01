@@ -19,13 +19,23 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return _password_hash.verify(password, hashed_password)
 
 
-def create_access_token(user_id: uuid.UUID, hashed_password: str) -> str:
+def create_access_token(
+    user_id: uuid.UUID, hashed_password: str, *, signed_in_at: datetime | None = None
+) -> str:
     """A login token. It carries the password fingerprint, so changing or resetting
     the password signs every other session out."""
-    expires_at = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
+    now = datetime.now(UTC)
+    signed_in_at = signed_in_at or now
+    # Renewing a token extends it, but never past the session's absolute end.
+    expires_at = min(
+        now + timedelta(minutes=settings.access_token_expire_minutes),
+        signed_in_at + timedelta(days=settings.session_max_days),
+    )
     payload = {
         "sub": str(user_id),
         "pwd": _password_fingerprint(hashed_password),
+        "iat": now,
+        "auth_time": int(signed_in_at.timestamp()),
         "exp": expires_at,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
@@ -40,6 +50,12 @@ def decode_access_token(token: str) -> tuple[uuid.UUID, str] | None:
         return uuid.UUID(payload["sub"]), payload["pwd"]
     except jwt.PyJWTError, KeyError, ValueError:
         return None
+
+
+def token_signed_in_at(token: str) -> datetime:
+    """When the person behind an already verified token last signed in."""
+    payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    return datetime.fromtimestamp(payload.get("auth_time", payload["exp"]), UTC)
 
 
 def _password_fingerprint(hashed_password: str) -> str:

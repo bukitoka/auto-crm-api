@@ -72,7 +72,7 @@ async def test_seeded_contacts_and_activities_cover_every_option(seeded: None) -
         )
 
     assert statuses == {"lead", "prospect", "customer", "churned"}
-    assert activity_types == {"note", "call", "email", "meeting"}
+    assert activity_types == {"note", "call", "email", "meeting", "whatsapp"}
     assert tagged
 
 

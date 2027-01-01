@@ -13,10 +13,12 @@ from app.modules.dashboard.schemas import (
     DashboardSummary,
     DateRange,
     DayCount,
+    LostReasonCount,
     MonthForecast,
     PeriodComparison,
     PreviousPeriod,
     PriorityCount,
+    SalesTarget,
     StageSummary,
     StatusCount,
     TeamMemberStats,
@@ -85,6 +87,13 @@ def _average_won(closed: Row) -> float | None:
 
 def _activity_counts(counts: dict[str, int]) -> list[ActivityTypeCount]:
     return [ActivityTypeCount(type=t, count=counts.get(t, 0)) for t in ActivityType]
+
+
+def _lost_reasons(rows: list[Row]) -> list[LostReasonCount]:
+    return [
+        LostReasonCount(reason=row.reason, count=row.count, total_value=float(row.total_value))
+        for row in rows
+    ]
 
 
 class DashboardService:
@@ -187,6 +196,7 @@ class DashboardService:
         closed = await self.repo.closed_deals_since(*window)
         closed_before = await self.repo.closed_deals_since(*before)
         stages = await self.repo.pipeline_by_stage()
+        several = len({row.pipeline_name for row in stages}) > 1
         statuses = await self.repo.contacts_by_status()
         activity_types = await self.repo.activities_by_type_since(*window)
         closing_soon = await self.repo.open_deals_closing_between(
@@ -209,9 +219,23 @@ class DashboardService:
             average_deal_size=_average_won(closed_before),
             activities_by_type=_activity_counts(await self.repo.activities_by_type_since(*before)),
             trends=await self.trends(buckets, before, shift),
+            lost_reasons=_lost_reasons(await self.repo.lost_reasons_since(*before)),
         )
 
+        only_id = None if user.is_super_admin else user.id
+        month = (start_of_month_utc(), utc_now() + timedelta(days=1))
+        targets = [
+            SalesTarget(
+                user=UserRef.model_validate(row.User),
+                target=float(row.User.monthly_target),
+                won=float(row.period_won_value),
+            )
+            for row in await self.repo.leaderboard(month, month, only_id=only_id)
+            if row.User.monthly_target
+        ]
+
         return DashboardSummary(
+            targets=targets,
             period=PeriodComparison(
                 current=DateRange(start=start, end=end),
                 previous=DateRange(start=start - shift, end=end - shift),
@@ -231,7 +255,9 @@ class DashboardService:
             pipeline_by_stage=[
                 StageSummary(
                     stage_id=row.stage_id,
-                    stage_name=row.stage_name,
+                    stage_name=(
+                        f"{row.pipeline_name} · {row.stage_name}" if several else row.stage_name
+                    ),
                     deal_count=row.deal_count,
                     total_value=float(row.total_value),
                 )
@@ -266,5 +292,6 @@ class DashboardService:
                 PriorityCount(priority=p, count=priorities.get(p, 0))
                 for p in reversed(TaskPriority)
             ],
+            lost_reasons=_lost_reasons(await self.repo.lost_reasons_since(*window)),
             previous=previous,
         )

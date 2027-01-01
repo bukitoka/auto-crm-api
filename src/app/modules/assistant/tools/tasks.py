@@ -128,7 +128,7 @@ async def update_task(ctx: ToolContext, params: UpdateTaskParams) -> dict[str, A
 
 
 class LogActivityParams(BaseModel):
-    type: ActivityType = Field(description="note, call, email or meeting")
+    type: ActivityType = Field(description="note, call, email, meeting or whatsapp")
     subject: str = Field(min_length=1, max_length=200)
     body: str | None = None
     contact_id: uuid.UUID | None = None

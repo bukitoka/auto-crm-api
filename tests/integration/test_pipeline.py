@@ -260,3 +260,41 @@ async def test_members_cannot_edit_the_pipeline(
     ]
 
     assert [response.status_code for response in responses] == [403, 403, 403, 403]
+
+
+async def test_a_second_pipeline_has_its_own_stages_and_deals(
+    client: AsyncClient, super_admin_headers: dict[str, str], admin_headers: dict[str, str]
+) -> None:
+    url = "/api/v1/pipeline/pipelines"
+    created = await client.post(url, json={"name": "Renewals"}, headers=super_admin_headers)
+    assert created.status_code == 201, created.text
+    pipeline = created.json()
+    again = await client.post(url, json={"name": "renewals"}, headers=super_admin_headers)
+    assert again.status_code == 409
+
+    stages = (
+        await client.get(
+            f"/api/v1/pipeline/stages?pipeline_id={pipeline['id']}", headers=admin_headers
+        )
+    ).json()
+    assert stages[0]["name"] == "Qualification" and len(stages) == 5
+
+    deal = (
+        await client.post(
+            "/api/v1/deals",
+            json={"title": "R1", "stage_id": stages[0]["id"]},
+            headers=admin_headers,
+        )
+    ).json()
+    listed = await client.get(f"/api/v1/deals?pipeline_id={pipeline['id']}", headers=admin_headers)
+    assert [d["id"] for d in listed.json()["items"]] == [deal["id"]]
+
+    blocked = await client.delete(f"{url}/{pipeline['id']}", headers=super_admin_headers)
+    assert blocked.status_code == 409
+    await client.delete(f"/api/v1/deals/{deal['id']}", headers=admin_headers)
+    removed = await client.delete(f"{url}/{pipeline['id']}", headers=super_admin_headers)
+    assert removed.status_code == 204
+    last = (await client.get(url, headers=admin_headers)).json()
+    assert len(last) == 1
+    only = await client.delete(f"{url}/{last[0]['id']}", headers=super_admin_headers)
+    assert only.status_code == 400
