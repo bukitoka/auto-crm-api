@@ -7,6 +7,8 @@ from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.calendar.router import schedule_router
+from app.modules.chat.public import router as chat_widget_router
+from app.modules.chat.router import router as chat_router
 from app.modules.companies.router import router as companies_router
 from app.modules.contacts.router import router as contacts_router
 from app.modules.custom_fields.router import router as custom_fields_router
@@ -47,4 +49,6 @@ api_router.include_router(email_templates_router)
 api_router.include_router(webhooks_router)
 api_router.include_router(custom_fields_router)
 api_router.include_router(billing_router)
+api_router.include_router(chat_router)
+api_router.include_router(chat_widget_router)
 api_router.include_router(integrations_router)

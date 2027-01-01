@@ -5,6 +5,7 @@ from app.modules.ai.models import AIRequest
 from app.modules.assistant.models import Conversation, ConversationMessage
 from app.modules.billing.models import BillingDocument
 from app.modules.calendar.models import CalendarEvent
+from app.modules.chat.models import ChatConversation, ChatMessage, ChatSettings
 from app.modules.companies.models import Company
 from app.modules.contacts.models import Contact
 from app.modules.custom_fields.models import CustomField
@@ -26,6 +27,9 @@ __all__ = [
     "Base",
     "BillingDocument",
     "CalendarEvent",
+    "ChatConversation",
+    "ChatMessage",
+    "ChatSettings",
     "Company",
     "Contact",
     "Conversation",

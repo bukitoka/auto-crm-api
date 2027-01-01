@@ -73,7 +73,8 @@ CRM_TABLES = (
     "billing_documents, assistant_messages, assistant_conversations, calendar_events, "
     "documents, activities, tasks, "
     "deals, contacts, companies, webhook_deliveries, webhook_subscriptions, lead_routing, "
-    "workspace_sync_imports, sync_connections, custom_fields, users"
+    "workspace_sync_imports, sync_connections, custom_fields, chat_messages, "
+    "chat_conversations, chat_settings, users"
 )
 
 N8N_WEBHOOKS = [

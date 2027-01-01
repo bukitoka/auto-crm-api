@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = 60 * 24
     sentry_dsn: str = ""  # set to report unhandled errors to Sentry (or a compatible service)
+    chats_per_10_minutes: int = 10  # new live chats from one visitor address; 0 turns it off
+    chat_messages_per_minute: int = 20  # per conversation
     business_name: str = "Auto CRM"  # the seller shown on quotes and invoices
     business_details: str = ""  # address, tax number, bank account: printed under the name
     daily_reminders: bool = False  # email each admin their follow-ups once a day
