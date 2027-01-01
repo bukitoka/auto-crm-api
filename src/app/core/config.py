@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     login_failures_per_account: int = 10  # per 15 minutes
     # Per signed-in user, for requests that cost money or send mail. 0 turns a limit off.
     ai_requests_per_minute: int = 30
+    ai_requests_per_day: int = 10  # any 24 hours, stored in the database
     emails_per_minute: int = 30
 
     # Shared with the web app (its API_PROXY_SECRET). With it, limits count the visitor's

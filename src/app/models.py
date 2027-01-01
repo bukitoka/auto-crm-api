@@ -1,6 +1,7 @@
 """Imports every ORM model so `Base.metadata` knows all tables (used by Alembic)."""
 
 from app.modules.activities.models import Activity
+from app.modules.ai.models import AIRequest
 from app.modules.assistant.models import Conversation, ConversationMessage
 from app.modules.calendar.models import CalendarEvent
 from app.modules.companies.models import Company
@@ -17,6 +18,7 @@ from app.modules.workspace_sync.models import SyncImport
 from app.shared.models import Base
 
 __all__ = [
+    "AIRequest",
     "Activity",
     "Base",
     "CalendarEvent",
